@@ -1,0 +1,149 @@
+# Builds the DeTrim installers on real Windows, macOS and Linux machines, installs each one and checks that DeTrim starts,
+# then publishes them on the GitHub Releases page, where the app's auto-updater finds them. A release is made when the
+# version in package.json has no release yet (push to main after changing it), or when you push a tag like v1.0.1.
+name: Build, test and release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      fresh: ${{ steps.v.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "fresh=false" >> "$GITHUB_OUTPUT"; else echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
+          echo "Version $v"
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Build installers
+        run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+            dist/*.AppImage
+            dist/*.deb
+            dist/latest*.yml
+            dist/*.blockmap
+
+  test-windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist-Windows, path: dist }
+      - name: Install silently, start DeTrim, uninstall
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\DeTrim-Setup.exe -ArgumentList '/S' -PassThru; if (-not $p.WaitForExit(300000)) { throw 'Installer did not finish' }
+          $dirs = @("$env:LOCALAPPDATA\Programs\DeTrim", "$env:ProgramFiles\DeTrim")
+          $dir = $dirs | Where-Object { Test-Path "$_\DeTrim.exe" } | Select-Object -First 1
+          if (-not $dir) { throw 'DeTrim.exe not found after install' }
+          Write-Host "Installed in $dir"
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\DeTrim.lnk")) { Write-Host 'Note: no Start menu shortcut found for this user' }
+          Get-Process DeTrim -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+          $env:DETRIM_SMOKE_OUT = "$env:RUNNER_TEMP\smoke.json"
+          $a = Start-Process "$dir\DeTrim.exe" -PassThru; if (-not $a.WaitForExit(180000)) { Stop-Process -Id $a.Id -Force; throw 'DeTrim did not report back' }
+          $r = Get-Content $env:DETRIM_SMOKE_OUT -Raw; Write-Host $r
+          if (-not ($r | ConvertFrom-Json).ok) { throw 'DeTrim started but the app did not load' }
+          $u = Start-Process "$dir\Uninstall DeTrim.exe" -ArgumentList '/S' -PassThru; $u.WaitForExit(180000) | Out-Null; Start-Sleep 5
+          if (Test-Path "$dir\DeTrim.exe") { throw 'Uninstall left DeTrim.exe behind' }
+          Write-Host 'Windows: install, start and uninstall OK'
+
+  test-macos:
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist-macOS, path: dist }
+      - name: Open the DMG, copy to Applications, start DeTrim
+        run: |
+          hdiutil attach dist/DeTrim.dmg -nobrowse -mountpoint /Volumes/DeTrimTest
+          ls /Volumes/DeTrimTest
+          cp -R /Volumes/DeTrimTest/DeTrim.app /Applications/
+          hdiutil detach /Volumes/DeTrimTest
+          lipo -archs /Applications/DeTrim.app/Contents/MacOS/DeTrim
+          codesign --verify --deep --verbose=1 /Applications/DeTrim.app || echo 'Signature check failed'
+          export DETRIM_SMOKE_OUT="$RUNNER_TEMP/smoke.json"
+          /Applications/DeTrim.app/Contents/MacOS/DeTrim & pid=$!
+          for i in $(seq 1 90); do [ -f "$DETRIM_SMOKE_OUT" ] && break; sleep 2; done
+          kill $pid 2>/dev/null || true
+          cat "$DETRIM_SMOKE_OUT"; grep -q '"ok":true' "$DETRIM_SMOKE_OUT"
+          echo 'macOS: install and start OK'
+      - name: Check the update zip
+        run: unzip -l dist/DeTrim-mac.zip | tail -1
+
+  test-linux:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist-Linux, path: dist }
+      - name: Install the .deb and start DeTrim
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb ./dist/DeTrim.deb
+          ls -l /opt/DeTrim/chrome-sandbox; grep -hE '^(Exec|MimeType)' /usr/share/applications/*etrim*.desktop || ls /usr/share/applications
+          export DETRIM_SMOKE_OUT="$RUNNER_TEMP/smoke-deb.json"
+          timeout 180 xvfb-run -a /opt/DeTrim/detrim || true
+          cat "$DETRIM_SMOKE_OUT"; grep -q '"ok":true' "$DETRIM_SMOKE_OUT"
+          sudo apt-get remove -y -qq detrim && test ! -e /opt/DeTrim/detrim
+          echo 'Linux .deb: install, start and remove OK'
+      - name: Start the AppImage
+        run: |
+          chmod +x dist/DeTrim.AppImage
+          export DETRIM_SMOKE_OUT="$RUNNER_TEMP/smoke-appimage.json" APPIMAGE_EXTRACT_AND_RUN=1
+          timeout 180 xvfb-run -a dist/DeTrim.AppImage || true
+          cat "$DETRIM_SMOKE_OUT"; grep -q '"ok":true' "$DETRIM_SMOKE_OUT"
+          echo 'Linux AppImage: start OK'
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && needs.meta.outputs.fresh == 'true')
+    needs: [meta, test-windows, test-macos, test-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all, pattern: dist-*, merge-multiple: true }
+      - run: ls -la all
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.meta.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: DeTrim ${{ needs.meta.outputs.version }}
+          body: |
+            Download the installer for your computer:
+            - Windows: DeTrim-Setup.exe
+            - Mac (Apple Silicon and Intel): DeTrim.dmg
+            - Linux: DeTrim.deb (Ubuntu, Debian, Mint) or DeTrim.AppImage
+            DeTrim installed from here updates itself. Website: https://detrim.vercel.app
+          files: all/*
+          make_latest: true
