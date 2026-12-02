@@ -1,0 +1,166 @@
+{
+  "name": "detrim",
+  "productName": "DeTrim",
+  "version": "1.0.0",
+  "description": "DeTrim by Novyn: video and music editor",
+  "author": {
+    "name": "Novyn",
+    "email": "alessiomogildo@gmail.com"
+  },
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux",
+    "release": "electron-builder --publish always"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "homepage": "https://detrim.vercel.app",
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "build": {
+    "appId": "com.novyn.detrim",
+    "productName": "DeTrim",
+    "copyright": "Copyright © 2026 Novyn",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "!**/*.map"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "detrim",
+        "name": "DeTrim project",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "DeTrim-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DeTrim",
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "license": "build/license.txt",
+      "deleteAppDataOnUninstall": false,
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.video",
+      "icon": "build/icon.png",
+      "artifactName": "DeTrim-mac.${ext}",
+      "hardenedRuntime": false,
+      "identity": "-"
+    },
+    "dmg": {
+      "title": "DeTrim ${version}",
+      "background": "build/dmg-background.png",
+      "window": {
+        "width": 600,
+        "height": 400
+      },
+      "contents": [
+        {
+          "x": 160,
+          "y": 200
+        },
+        {
+          "x": 440,
+          "y": 200,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "artifactName": "DeTrim.dmg"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "AudioVideo;Video",
+      "icon": "build/icon.png",
+      "artifactName": "DeTrim.${ext}",
+      "maintainer": "Novyn <alessiomogildo@gmail.com>",
+      "synopsis": "Video and music editor",
+      "desktop": {
+        "Comment": "Video and music editor",
+        "StartupWMClass": "DeTrim",
+        "Keywords": "video;editor;music;"
+      }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "jsnebs273-art",
+        "repo": "detrim",
+        "releaseType": "release"
+      }
+    ],
+    "protocols": [
+      {
+        "name": "DeTrim",
+        "schemes": [
+          "detrim"
+        ]
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jsnebs273-art/detrim.git"
+  }
+}
