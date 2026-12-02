@@ -189,14 +189,21 @@ jobs:
           make_latest: true
 
   release-mac:
-    if: always() && needs.release.result == 'success' && needs.test-macos.result == 'success'
+    # adds the Mac files to the release made by this run, or to the existing release of this version
+    if: always() && needs.test-macos.result == 'success' && (needs.release.result == 'success' || (needs.release.result == 'skipped' && needs.meta.outputs.fresh == 'false'))
     needs: [meta, release, test-macos]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - id: chk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ needs.meta.outputs.version }}" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qx 'DeTrim.dmg'; then echo "has=true" >> "$GITHUB_OUTPUT"; echo "This release already has the Mac files"; fi
+      - if: steps.chk.outputs.has != 'true'
+        uses: actions/download-artifact@v4
         with: { name: dist-macOS, path: mac }
-      - run: ls -la mac
-      - uses: softprops/action-gh-release@v2
+      - if: steps.chk.outputs.has != 'true'
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.meta.outputs.version }}
           files: mac/*
