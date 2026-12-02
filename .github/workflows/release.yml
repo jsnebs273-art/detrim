@@ -49,7 +49,7 @@ jobs:
             dist/*.blockmap
 
   build-macos:
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -119,7 +119,7 @@ jobs:
 
   test-macos:
     needs: build-macos
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
       - uses: actions/download-artifact@v4
         with: { name: dist-macOS, path: dist }
@@ -164,7 +164,8 @@ jobs:
           echo 'Linux AppImage: start OK'
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && needs.meta.outputs.fresh == 'true')
+    # Windows and Linux must pass; the Mac files are added when a Mac machine was available and its test passed
+    if: always() && needs.test-windows.result == 'success' && needs.test-linux.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && needs.meta.outputs.fresh == 'true'))
     needs: [meta, test-windows, test-macos, test-linux]
     runs-on: ubuntu-latest
     steps:
@@ -179,7 +180,7 @@ jobs:
           body: |
             Download the installer for your computer:
             - Windows: DeTrim-Setup.exe
-            - Mac (Apple Silicon and Intel): DeTrim.dmg
+            - Mac (Apple Silicon and Intel): DeTrim.dmg, when it is listed below
             - Linux: DeTrim.deb (Ubuntu, Debian, Mint) or DeTrim.AppImage
             DeTrim installed from here updates itself. Website: https://detrim.vercel.app
           files: all/*
