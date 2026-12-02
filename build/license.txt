@@ -1,0 +1,11 @@
+DeTrim 1.0 by Novyn - Licence summary
+
+By installing DeTrim you accept the DeTrim Terms of Service (https://detrim.vercel.app/terms.html), which include:
+
+1. You own everything you make with DeTrim. Novyn claims no rights to your projects or exports.
+2. Your projects stay on your computer. Account, plan and Bottega data are handled as the Privacy Policy explains (https://detrim.vercel.app/privacy.html).
+3. You may not resell, decompile or redistribute DeTrim itself. The open-source parts keep their own licences (Settings, Legal, Licences).
+4. Pro and Ultra renew every month until you cancel in billing. Plugins and gift cards are one-time payments.
+5. Your rights as a consumer under the law of your country are not affected.
+
+Operator: Nicolae Mogildea, Gubbio (PG), Italy. Contact: alessiomogildo@gmail.com
