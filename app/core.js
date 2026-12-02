@@ -295,7 +295,7 @@ renderTrend();
 $('#sell').onclick = () => {
   if (DT.store) { DT.store.sell(); return; }
   if (st.plan !== 'ultra') { toast('Selling on Bottega comes with Ultra.'); openPlans(); return; }
-  openDlg(`<div class="head"><div><h2>New listing</h2><p class="lede">Sell presets, shakes and sounds you made yourself. Clips from films, anime or songs you don't own can't be sold.</p></div></div><div class="field"><label for="lt">Title</label><input class="inp" id="lt" placeholder="Neon shake pack"></div><div class="field"><label for="lp">Price</label><input class="inp" id="lp" placeholder="€4"></div><p class="k">You keep 80% of each sale, after card fees.</p><div class="row"><button class="btn" data-close>Cancel</button><button class="btn pri" id="pub">Publish listing</button></div>`, true);
+  openDlg(`<div class="head"><div><h2>New listing</h2><p class="lede">Sell presets, shakes and sounds you made yourself. Clips from films, anime or songs you don't own can't be sold.</p></div></div><div class="field"><label for="lt">Title</label><input class="inp" id="lt" placeholder="Neon shake pack"></div><div class="field"><label for="lp">Price</label><input class="inp" id="lp" placeholder="€4"></div><p class="k">Each sale has a platform fee, which includes payment processing.</p><div class="row"><button class="btn" data-close>Cancel</button><button class="btn pri" id="pub">Publish listing</button></div>`, true);
   $('#pub').onclick = () => { if (!$('#lt').value.trim()) { toast('Add a title first.'); $('#lt').focus(); return; } closeDlg(); toast('Published. In the beta nothing goes live yet.'); };
 };
 
