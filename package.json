@@ -5,7 +5,7 @@
   "description": "DeTrim by Novyn: video and music editor",
   "author": {
     "name": "Novyn",
-    "email": "alessiomogildo@gmail.com"
+    "email": "playtrue.support@gmail.com"
   },
   "main": "main.js",
   "scripts": {
@@ -134,7 +134,7 @@
       "category": "AudioVideo;Video",
       "icon": "build/icon.png",
       "artifactName": "DeTrim.${ext}",
-      "maintainer": "Novyn <alessiomogildo@gmail.com>",
+      "maintainer": "Novyn <playtrue.support@gmail.com>",
       "synopsis": "Video and music editor",
       "desktop": {
         "Comment": "Video and music editor",
@@ -157,7 +157,12 @@
           "detrim"
         ]
       }
-    ]
+    ],
+    "afterPack": "build/afterPack.js",
+    "deb": {
+      "afterInstall": "build/linux-after-install.sh",
+      "afterRemove": "build/linux-after-remove.sh"
+    }
   },
   "repository": {
     "type": "git",

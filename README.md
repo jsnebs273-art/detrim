@@ -1,6 +1,6 @@
 # DeTrim
 
-Video and music editor for Windows, macOS and Linux, by Novyn. Made by Alex.
+Video and music editor for Windows, macOS and Linux, by Novyn.
 Website and downloads: https://detrim.vercel.app
 
 ## Download
