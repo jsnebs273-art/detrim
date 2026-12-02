@@ -176,10 +176,10 @@
   </section>
 
   <section class="view" id="v-bottega">
-    <div class="head"><div><h1>Bottega</h1><p class="lede">Presets, shakes and sounds made by editors. Sellers keep 80% of every sale.</p></div><button class="btn pri" id="sell"></button></div>
+    <div class="head"><div><h1>Bottega</h1><p class="lede">Presets, shakes and sounds made by editors.</p></div><button class="btn pri" id="sell"></button></div>
     <div class="tabs" id="btabs"></div>
     <div class="shop" id="shop"></div>
-    <p class="note">Sample listings to show how Bottega looks. Buying and selling happen in the DeTrim desktop app, where sellers keep 80% of each sale.</p>
+    <p class="note">Sample listings to show how Bottega looks. Buying and selling happen in the DeTrim desktop app.</p>
   </section>
 
   <section class="view" id="v-accademia">
@@ -233,7 +233,7 @@
     <div class="cols2">
       <div class="panel">
         <h3>Studio</h3>
-        <div class="field"><label for="prefQ">Default preview quality</label><select id="prefQ"><option value="480">Draft (fastest)</option><option value="960" selected>Normal</option><option value="1440">High</option></select></div>
+        <div class="field"><label for="prefQ">Default preview quality</label><select id="prefQ"><option value="0" selected>Auto: sharp on your screen</option><option value="480">Draft (fastest)</option><option value="960">Normal</option><option value="1440">High</option><option value="9999">Full: project size, up to 4K</option></select></div>
         <div class="field"><label for="prefAsp">New projects start as</label><select id="prefAsp"><option value="1080x1920">9:16 vertical</option><option value="1920x1080">16:9 widescreen</option><option value="1080x1080">1:1 square</option><option value="1080x1350">4:5 portrait</option></select></div>
         <label class="tg"><span>Snap to clips, playhead and beats</span><input type="checkbox" class="switch" id="prefSnap" checked></label>
       </div>
@@ -245,7 +245,7 @@
       <div class="panel" id="updPanel"><h3>Updates</h3><p class="k" id="updTxt">Checking…</p><div class="row" id="updRow"></div></div>
       <div class="panel"><h3>Setup</h3><p class="k">Pick your look, background and layout again, then take the tour.</p><div class="row"><button class="btn sm" id="rerunSetup"><svg class="i"><use href="#spark"/></svg>Run setup again</button><button class="btn sm" onclick="DT.onb.tour(0)"><svg class="i"><use href="#target"/></svg>Take the tour</button></div></div>
       <div class="panel"><h3>Legal</h3><p class="k">The rules, what data DeTrim uses and the open-source parts inside it.</p><div class="row"><button class="btn sm" data-legal="terms">Terms of Service</button><button class="btn sm" data-legal="privacy">Privacy Policy</button><button class="btn sm" data-legal="legal">Legal notice</button><button class="btn sm" data-legal="licenses">Licences</button></div></div>
-      <div class="panel about"><svg class="mark"><use href="#mark"/></svg><div><b>DeTrim <span id="verTxt">1.0</span></b><p class="k">Made by Alex, published as Novyn. Nicolae Mogildea, Gubbio (PG), Italy. alessiomogildo@gmail.com. Preview photos from Poly Haven (CC0).</p></div></div>
+      <div class="panel about"><svg class="mark"><use href="#mark"/></svg><div><b>DeTrim <span id="verTxt">1.0</span></b><p class="k">DeTrim by Novyn. Contact: playtrue.support@gmail.com. Preview photos from Poly Haven (CC0).</p></div></div>
     </div>
   </section>
 </main>
@@ -295,7 +295,7 @@
         <button class="ib" id="tLoop" title="Loop playback" aria-label="Loop" aria-pressed="false"><svg class="i"><use href="#loop"/></svg></button>
         <span class="sp"></span>
         <button class="ib" id="tSafe" title="Safe zones for TikTok and YouTube" aria-label="Safe zones" aria-pressed="false"><svg class="i"><use href="#safe"/></svg></button>
-        <select id="pq" aria-label="Preview quality" title="Preview quality"><option value="480">Draft</option><option value="960">Normal</option><option value="1440">High</option></select>
+        <select id="pq" aria-label="Preview quality" title="Preview quality"><option value="0">Auto</option><option value="480">Draft</option><option value="960">Normal</option><option value="1440">High</option><option value="9999">Full</option></select>
         <button class="ib" id="tFull" title="Full screen preview" aria-label="Full screen preview"><svg class="i"><use href="#expand"/></svg></button>
       </div>
     </section>

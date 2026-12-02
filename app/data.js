@@ -231,6 +231,45 @@ D.FX = [
   F('confetti','Confetti','Generate','Falling, spinning confetti.',[N('amount','Amount',0,1,.01,.6),N('speed','Speed',0,3,.01,.8),PX('size','Size',2,30,.5,8)],{main:'amount'}),
   F('prismblur','Prism blur','Blur','Blur that splits light into colours.',[PX('amount','Amount',0,120,.5,30)],{main:'amount'}),
   F('dollyzoom','Dolly zoom','Distort','The vertigo effect: edges stretch while the center stays. Animate Amount.',[N('amount','Amount',-1,1,.01,.3)],{main:'amount'}),
+  // 1.1: premium looks, light, generators and glitches
+  F('diamond','Diamond sparkle','Luxury','Four-point sparkles twinkle on the brightest highlights, like jewellery ads.',[N('amount','Amount',0,1.5,.01,.8),N('density','Density',0,1,.01,.35),N('thr','Highlights from',0,1,.01,.6),N('speed','Twinkle speed',0,4,.05,1),C('color','Color','#ffffff')],{main:'amount',pro:1}),
+  F('silk','Satin sheen','Luxury','A soft silky shine glides across the picture.',[N('amount','Amount',0,1,.01,.45),N('freq','Bands',1,12,.1,3),N('angle','Angle',-180,180,1,30,'°'),N('speed','Speed',-3,3,.05,.6),C('color','Color','#fff4e0')],{main:'amount',pro:1}),
+  F('pearl','Pearl','Luxury','Iridescent pearly color on highlights.',[N('amount','Amount',0,1,.01,.5),N('scale','Spread',0,3,.01,1.2),N('speed','Shift',0,1,.01,.08)],{main:'amount',pro:1}),
+  F('radialfocus','Radial focus','Blur','Sharp center, blurred edges rushing outward.',[N('amount','Amount',0,1,.01,.6),N('radius','Sharp radius',0,1,.01,.25),N('soft','Softness',.01,1,.01,.35),...CX],{main:'amount',pro:1}),
+  F('streaks','Light streaks','Blur','Bright lights smear into horizontal streaks.',[N('amount','Amount',0,2,.01,.9),N('len','Length',1,12,.1,5),N('thr','From brightness',0,1,.01,.7),C('color','Tint','#cfe3ff')],{main:'amount',pro:1}),
+  F('bokehblur','Bokeh blur','Blur','Lens blur where lights become round bokeh balls.',[N('amount','Amount',0,1,.01,1),N('radius','Size',1,40,.5,14,'px'),N('bright','Ball glow',0,1,.01,.6)],{main:'amount',pro:1}),
+  F('filmemu','Film emulation','Color','Soft film curve, warm highlights and cool shadows.',[N('amount','Amount',0,1,.01,.85)],{main:'amount',pro:1}),
+  F('sunset','Golden hour','Color','Warm sunset light over the whole shot.',[N('amount','Amount',0,1,.01,.8)],{main:'amount',pro:1}),
+  F('moonlight','Moonlight','Color','Cool blue night look, good for sad and calm edits.',[N('amount','Amount',0,1,.01,.85)],{main:'amount',pro:1}),
+  F('vintage70','Seventies','Color','Faded warm 70s photo colors with lifted blacks.',[N('amount','Amount',0,1,.01,.8)],{main:'amount',pro:1}),
+  F('selcolor','Selective color','Color','Shift one color only, like turning green leaves orange.',[N('amount','Amount',0,1,.01,1),N('hue','Pick hue',0,360,1,120,'°'),N('range','Range',5,180,1,40,'°'),N('shift','Shift by',-180,180,1,-90,'°'),N('sat','Saturation',0,2,.01,1.1)],{main:'amount',pro:1}),
+  F('comic','Comic book','Stylize','Bold ink outlines, flat colors and halftone dots.',[N('amount','Amount',0,1,.01,1),N('ink','Ink',0,1,.01,.9),N('dots','Dot size',3,16,.5,7)],{main:'amount',pro:1}),
+  F('neonedges','Neon edges','Stylize','Edges glow in moving rainbow neon over a dark picture.',[N('amount','Amount',0,1,.01,1),N('dark','Picture left',0,1,.01,.25),N('speed','Color speed',0,4,.05,1)],{main:'amount',pro:1}),
+  F('mosaic','Stained glass','Stylize','Turns the shot into colored glass cells with lead lines.',[N('amount','Amount',0,1,.01,1),N('cells','Cells',4,60,1,18),N('lead','Lead lines',0,.3,.005,.06)],{main:'amount',pro:1}),
+  F('pointil','Pointillism','Stylize','Painted with small dots of color.',[N('amount','Amount',0,1,.01,1),N('size','Dot size',3,24,.5,8),C('color','Paper','#f4efe6')],{main:'amount',pro:1}),
+  F('lowpoly','Low poly','Stylize','Flat triangles like a low-poly game.',[N('amount','Amount',0,1,.01,1),N('cells','Detail',4,60,1,22)],{main:'amount',pro:1}),
+  F('gameboy','Retro handheld','Stylize','Four shades of green pixels, like an old handheld console.',[N('amount','Amount',0,1,.01,1),N('size','Pixel size',1,12,.5,3)],{main:'amount',pro:1}),
+  F('blueprint','Blueprint','Stylize','White outlines on blueprint paper with a grid.',[N('amount','Amount',0,1,.01,1),N('grid','Grid',0,1,.01,.5)],{main:'amount',pro:1}),
+  F('sunburst','Sunburst','Light','Rotating rays burst out from a point.',[N('amount','Amount',0,1.5,.01,.6),N('rays','Rays',4,40,1,14),N('falloff','Reach',.5,8,.1,2.5),N('speed','Spin',-3,3,.05,.4),C('color','Color','#ffd48a'),...CX],{main:'amount',pro:1}),
+  F('caustics','Water light','Light','Moving pool caustics, like light under water.',[N('amount','Amount',0,1.5,.01,.45),N('scale','Size',1,12,.1,4),N('speed','Speed',0,3,.05,.8),C('color','Color','#bdf3ff')],{main:'amount',pro:1}),
+  F('aurora','Aurora','Generate','Northern lights flow across the sky.',[N('amount','Amount',0,1.5,.01,.8),N('height','Height',0,1,.01,.65),N('speed','Speed',0,3,.05,.6),C('color','Color A','#3dffb0'),C('color2','Color B','#8a5bff')],{main:'amount',pro:1}),
+  F('liquify','Liquify','Distort','The picture flows like liquid.',[N('amount','Amount',0,1,.01,.4),N('scale','Size',.5,8,.1,2.5),N('speed','Speed',0,3,.05,.6)],{main:'amount',pro:1}),
+  F('vortex','Vortex','Distort','A spinning whirlpool that twists the center.',[N('amount','Amount',0,1,.01,.5),N('radius','Radius',.05,1,.01,.5),N('speed','Spin',-4,4,.05,1),...CX],{main:'amount',pro:1}),
+  F('stretchy','Strip stretch','Distort','Random strips stretch sideways, glitch style.',[N('amount','Amount',0,1,.01,.3),N('rows','Strips',4,80,1,24),N('speed','Speed',0,20,.1,6)],{main:'amount',pro:1}),
+  F('scantear','Scan tear','Glitch','A band tears sideways as it rolls down the frame.',[N('amount','Amount',0,1,.01,.6),N('speed','Speed',0,3,.05,.8),N('width','Band size',.02,.5,.005,.12)],{main:'amount',pro:1}),
+  F('pixelmelt','Pixel melt','Glitch','Columns of pixels drip down the frame.',[N('amount','Amount',0,1,.01,.4),N('size','Column size',1,20,.5,6),N('speed','Speed',0,4,.05,1)],{main:'amount',pro:1}),
+  F('signal','Signal lost','Glitch','Static, a rolling bar and a shaky picture, like a lost TV signal.',[N('amount','Amount',0,1,.01,.5),N('speed','Bar speed',0,3,.05,.8)],{main:'amount',pro:1}),
+  F('filmgate','Film gate','Film','Projector look: gate weave, flicker and scratches.',[N('amount','Amount',0,1,.01,.8),N('weave','Weave',0,2,.01,1),N('flicker','Flicker',0,2,.01,1),N('scratch','Scratches',0,1,.01,.5)],{main:'amount',pro:1}),
+  F('polaroid','Instant photo','Film','Faded instant-photo colors inside a white frame.',[N('amount','Amount',0,1,.01,1),N('border','Frame',0,.12,.002,.04),C('color','Frame color','#f5f3ee')],{main:'amount',pro:1}),
+  F('petals','Petals','Generate','Cherry blossom petals drift down. Perfect for anime edits.',[N('amount','Amount',0,1,.01,1),N('density','Density',0,1,.01,.35),N('speed','Fall speed',0,3,.05,.7),C('color','Color','#ffb7d0')],{main:'amount',pro:1}),
+  F('bubbles','Bubbles','Generate','Soap bubbles float up.',[N('amount','Amount',0,1,.01,.9),N('density','Density',0,1,.01,.3),N('speed','Speed',0,3,.05,.6)],{main:'amount',pro:1}),
+  F('embers','Embers','Generate','Glowing embers rise and flicker.',[N('amount','Amount',0,1.5,.01,1),N('density','Density',0,1,.01,.4),N('speed','Speed',0,3,.05,.8),C('color','Color','#ff8a3c')],{main:'amount',pro:1}),
+  F('hyperspace','Hyperspace','Generate','Stars stretch into streaks rushing past the camera.',[N('amount','Amount',0,1.5,.01,1),N('speed','Speed',0,4,.05,1.2),N('density','Density',0,1,.01,.5),C('color','Color','#dfe9ff'),...CX],{main:'amount',pro:1}),
+  F('clouds','Drifting clouds','Generate','Soft clouds drift over the shot.',[N('amount','Amount',0,1,.01,.6),N('scale','Size',.5,8,.1,2),N('speed','Speed',0,3,.05,.5),C('color','Color','#ffffff')],{main:'amount',pro:1}),
+  F('lasers','Laser show','Generate','Laser beams sweep from the bottom of the frame.',[N('amount','Amount',0,1.5,.01,.8),N('beams','Beams',1,12,1,6),N('speed','Speed',0,4,.05,1),C('color','Color A','#ff2bd6'),C('color2','Color B','#2bf3ff')],{main:'amount',pro:1}),
+  F('hud','Sci-fi HUD','Generate','Rotating rings and ticks of a sci-fi heads-up display.',[N('amount','Amount',0,1,.01,.8),N('size','Size',.1,1,.01,.35),N('speed','Speed',-3,3,.05,.6),C('color','Color','#6cf6ff'),...CX],{main:'amount',pro:1}),
+  F('recui','Camera REC','Generate','Viewfinder corners and a blinking red REC dot.',[N('amount','Amount',0,1,.01,1),N('margin','Margin',.02,.2,.005,.06)],{main:'amount'}),
+  F('glitter','Glitter','Generate','Fine glitter sparkles all over the frame.',[N('amount','Amount',0,1.5,.01,.7),N('density','Density',0,1,.01,.4),N('speed','Twinkle',0,4,.05,1.5),C('color','Color','#fff3c4')],{main:'amount',pro:1}),
   // 0.9: more CapCut, After Effects and anime edit staples
   F('blurzoom','Blur zoom','Blur','CapCut blur zoom: zooms in with a radial blur. Keyframe it on a cut.',[N('amount','Amount',0,1,.01,.5),N('zoom','Zoom',0,1,.01,.3),...CX],{main:'amount'}),
   F('motiontile','Motion tile','Distort','After Effects motion tile: mirrors the edges so shakes and zooms never show black borders.',[N('scale','Scale',.3,1,.01,.85),S('mode','Edges',[[0,'Mirror'],[1,'Repeat']],0)],{main:'scale'}),
@@ -265,6 +304,19 @@ D.FX = [
   F('bevel','Bevel','Luxury','Raised, lit edges for logos and text.',[N('amount','Depth',0,2,.01,1),PX('size','Size',1,30,.5,6),N('angle','Light angle',0,360,1,135),N('shine','Shine',0,1,.01,.5)],{main:'amount'}),
 ];
 D.FX.forEach(f => { if (f.main) f.p.push(S('drive','Animate',D.DRIVES,f.drive || 0), N('rate','Animate speed',.1,20,.1,f.drive ? 10 : 2)); });
+/* 1.1: a richer Pro set. Core keeps the everyday basics (shake, zoom, blur, glow, color fixes, wipes, film grain, keying). */
+const PRO_EXTRA = ['gold','goldust','champagne','shinesweep','bevel',
+  'handheld','jitter','zoombounce','swing','wobble','orbit','breathe','squash','bounce','tilt','weave','twitch',
+  'swing3d','tumble','float3d',
+  'spinblur','focus','frosted','unsharp','prismblur','blurzoom',
+  'splittone','chmix','tritone','duotone','photofilter','leavecolor','solarize','huecycle','clarity','colorama','changecolor','thermal','nightvision','xray','infrared','dehaze','noir','crossprocess','cyberpunk','daytonight','colormatch',
+  'deepglow','neon','emboss','toon','hexpix','sketch','hatch','dither','lcd','roughen','splitscreen','popart','watercolor','griddler','venetian','manga',
+  'expulse','prism','spotlight','anamorphic','rainbow','disco','negflash','colorstrobe','lensdirt','scanpulse','relight',
+  'bulge','fisheye','spherize','polar','kaleido','offset','heat','flag','displace','pixelstretch','dollyzoom','motiontile','shockwave','droste','pinch',
+  'chromatic','badtv','shiftch','interlace','compress','wavyrgb','hologram','blockglitch','rgbshake',
+  'filmburn','bleach','dust','blink','echo',
+  'sparkle','meshgrad','stars','radiowaves','beam','matrix','fog','fire','smoke','hearts','confetti','speedlines'];
+D.FX.forEach(f => { if (PRO_EXTRA.includes(f.id)) f.pro = 1; });
 D.FX_CATS = ['Luxury','Motion','3D','Blur','Color','Stylize','Light','Distort','Glitch','Film','Time','Keying','Generate'];
 
 /* One-click presets: several effects at once */
@@ -301,6 +353,25 @@ D.PRESETS = [
 D.PRESET_GROUPS = ['Luxury','Shake','Hits','Looks'];
 
 /* Transitions. pro ones need a Pro plan. */
+/* Transitions between two clips: the end of one clip and the start of the next play together and blend.
+   m = shader mode, dir = direction for moves and wipes. */
+D.XTRANS = [
+  {id:'cross', n:'Crossfade', m:0, c:'Basic'}, {id:'dipblack', n:'Dip to black', m:1, c:'Basic'}, {id:'dipwhite', n:'Dip to white', m:2, c:'Basic'},
+  {id:'flash', n:'Flash cut', m:3, c:'Basic'}, {id:'blurx', n:'Blur dissolve', m:17, c:'Basic'}, {id:'dissolve', n:'Noise dissolve', m:13, c:'Basic'},
+  {id:'pushL', n:'Push left', m:4, dir:[-1,0], c:'Moves'}, {id:'pushR', n:'Push right', m:4, dir:[1,0], c:'Moves'}, {id:'pushU', n:'Push up', m:4, dir:[0,1], c:'Moves'}, {id:'pushD', n:'Push down', m:4, dir:[0,-1], c:'Moves'},
+  {id:'coverL', n:'Slide over', m:5, dir:[-1,0], c:'Moves'}, {id:'coverU', n:'Slide up over', m:5, dir:[0,1], c:'Moves'},
+  {id:'whipxL', n:'Whip pan left', m:6, dir:[-1,0], c:'Moves', pro:1}, {id:'whipxR', n:'Whip pan right', m:6, dir:[1,0], c:'Moves', pro:1}, {id:'whipxU', n:'Whip pan up', m:6, dir:[0,1], c:'Moves', pro:1},
+  {id:'zoomx', n:'Zoom through', m:7, c:'Moves', pro:1}, {id:'zoomoutx', n:'Zoom out through', m:8, c:'Moves', pro:1}, {id:'spinx', n:'Spin through', m:9, c:'Moves', pro:1},
+  {id:'stretchx', n:'Stretch', m:23, dir:[1,0], c:'Moves', pro:1}, {id:'flipx3', n:'Card flip', m:22, c:'Moves', pro:1}, {id:'cube', n:'Cube turn', m:24, c:'Moves', pro:1},
+  {id:'door', n:'Doorway', m:26, c:'Moves', pro:1}, {id:'shutter', n:'Shutter', m:30, c:'Moves'},
+  {id:'wipexL', n:'Wipe left', m:10, dir:[-1,0], c:'Wipes'}, {id:'wipexR', n:'Wipe right', m:10, dir:[1,0], c:'Wipes'}, {id:'wipexU', n:'Wipe up', m:10, dir:[0,1], c:'Wipes'}, {id:'wipediag', n:'Diagonal wipe', m:10, dir:[.707,.707], c:'Wipes'},
+  {id:'irisx', n:'Circle reveal', m:11, c:'Wipes'}, {id:'clockx', n:'Clock wipe', m:12, c:'Wipes'}, {id:'lumax', n:'Luma fade', m:14, c:'Wipes', pro:1},
+  {id:'blindsx', n:'Blinds', m:28, c:'Wipes'}, {id:'grid', n:'Squares', m:20, c:'Wipes', pro:1}, {id:'ink', n:'Ink spread', m:29, c:'Wipes', pro:1},
+  {id:'glitchx', n:'Glitch cut', m:15, c:'Glitch', pro:1}, {id:'pixelx', n:'Pixelate', m:16, c:'Glitch'}, {id:'rgbx', n:'RGB split', m:31, c:'Glitch', pro:1},
+  {id:'ripplex', n:'Water ripple', m:18, c:'Glitch', pro:1}, {id:'swirl', n:'Swirl', m:27, c:'Glitch', pro:1}, {id:'warp', n:'Liquid warp', m:21, c:'Glitch', pro:1},
+  {id:'burnx', n:'Film burn', m:19, c:'Light', pro:1}, {id:'leak', n:'Light leak', m:25, c:'Light', pro:1}, {id:'flare', n:'Lens flare', m:32, c:'Light', pro:1},
+  {id:'chromaz', n:'Chroma zoom', m:33, c:'Glitch', pro:1}, {id:'shake', n:'Impact shake', m:34, c:'Moves', pro:1}
+];
 D.TRANS = [
   {id:'none', n:'None'},
   {id:'fade', n:'Fade'}, {id:'dark', n:'Dip to black'}, {id:'white', n:'Dip to white'}, {id:'flash', n:'Flash'},
@@ -427,11 +498,12 @@ D.TIPS = [
 ];
 D.VERSION = '1.0.0';
 D.NEWS = [
-  ['DeTrim 1.0', 'Out of beta. Sign in with Google or email, and your plan, plugins and gift cards follow you to every computer.'],
-  ['Plans and Bottega with Stripe', 'Get Pro or Ultra, buy plugins and gift cards, and buy or sell presets and packs on Bottega. You pay on Stripe in your browser.'],
-  ['Mini browser', 'The Browser tab opens a small window over the editor. Keep a YouTube edit playing in the corner while you cut, drag it anywhere, or show only the video.'],
-  ['New Accademia', 'A clearer lesson list with your progress, and lessons that set themselves up and point at the right button every time.'],
-  ['Automatic updates', 'New versions download in the background. Restart when it suits you, and this list shows what changed.'],
+  ['Real transitions between clips', '44 transitions now play across the cut: the clip before keeps going while the next one comes in. Whip pans, zooms, cube turns, ink, glitch and more. A badge on the cut opens its settings.'],
+  ['Sharp preview, up to 4K', 'The preview now renders at the full sharpness of your screen, fullscreen too, and photos stay crisp when you zoom in. Pick Full for project size.'],
+  ['38 new effects and Pro compositing', 'Diamond sparkle, bokeh blur, golden hour, comic book, petals, aurora, hyperspace and more, plus track mattes for video inside text and real motion blur.'],
+  ['Accademia: 50 lessons', 'Ten courses from editing basics to keyframes, color and sound. Every lesson points at the button to press and checks that it worked.'],
+  ['Plans, Bottega and updates', 'Sign in with Google or email, get Pro or Ultra, plugins and gift cards through Stripe, watch YouTube in the mini browser while you edit, and update with one click.'],
+['Automatic updates', 'New versions download in the background. Restart when it suits you, and this list shows what changed.'],
   ['DeTrim assistant', 'The AI is now a chat that answers how to do anything: styles, effects, keyframes, export settings. It can add an effect or open a lesson for you.'],
   ['Free AI models', 'In the desktop app, use Gemini, Groq, OpenRouter, Mistral, Cerebras or GitHub Models with a free key.'],
   ['Guided lessons', 'Accademia lessons now run inside the editor: each step points at what to click or search and waits for you. Practice clips included.'],
@@ -472,7 +544,7 @@ D.LEVELS = [
   {id:'pro', n:'Pro', free:3, lessons:[
     {n:'Building an edit around one drop', min:7, s:['Find the drop in the song and mark it with M.','Keep everything before it slow and clean: Slow push, Fade, soft looks.','At the drop switch to Hard hit, RGB split and fast cuts on every beat.','Contrast is what makes the drop feel big.']},
     {n:'Designing your own presets', min:6, s:['Build a shake or look you like on one clip.','Note its settings in the Effects panel.','Reuse the same stack on every edit so your style is recognisable.','Soon you will save stacks and sell them on Bottega.']},
-    {n:'Selling on Bottega', min:5, s:['Only sell what you made: presets, shakes and sounds.','Never sell clips from films, anime or songs you do not own.','Price small packs at 2 to 5 dollars.','You keep 80 percent of every sale.']},
+    {n:'Selling on Bottega', min:5, s:['Only sell what you made: presets, shakes and sounds.','Never sell clips from films, anime or songs you do not own.','Price small packs at 2 to 5 dollars.','A platform fee is taken from each sale and the rest is paid out to you.']},
     {n:'Pricing client work', min:6, s:['Charge per finished minute or per video, not per hour.','Agree on two rounds of changes up front.','Show a watermarked preview before the final file.','Keep a portfolio project in DeTrim with your best five edits.']}
   ]}
 ];

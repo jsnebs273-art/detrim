@@ -6,6 +6,28 @@ const clen = c => Math.max(.01, (c.out - c.in) / (c.speed || 1));
 const cend = c => c.start + clen(c);
 const fxDef = id => D.FX.find(f => f.id === id);
 const trDef = id => D.TRANS.find(t => t.id === id) || D.TRANS[0];
+const xtDef = id => (D.XTRANS || []).find(t => t.id === id);
+/* transitions between clips: clip B carries tx = {type, d} and blends with the clip that ends where B starts, on the same track */
+function txPairs(clips) {
+  const out = [];
+  for (const b of clips) {
+    if (!b.tx || !xtDef(b.tx.type) || b.type === 'audio' || b.type === 'effect') continue;
+    const a = clips.find(x => x !== b && x.type !== 'audio' && x.type !== 'effect' && Math.abs(cend(x) - b.start) < .05);
+    if (!a) continue;
+    const d = Math.max(.05, Math.min(+b.tx.d || .5, clen(a), clen(b))), h = d / 2;
+    out.push({a, b, d, t0:b.start - h, t1:b.start + h, def:xtDef(b.tx.type)});
+  }
+  return out;
+}
+/* how far a clip plays before its start and after its end because of a transition */
+function txExt(c, clips) { let pre = 0, post = 0; for (const q of txPairs(clips)) { if (q.b === c) pre = q.d / 2; if (q.a === c) post = q.d / 2; } return {pre, post}; }
+/* source time that may run past the trimmed ends, into the media's spare frames */
+function srcAtX(c, local, dur) {
+  const len = clen(c), sp = c.speed || 1;
+  if (local >= 0 && local <= len) return srcAt(c, local);
+  const t = local < 0 ? c.in + local * sp : c.out + (local - len) * sp;
+  return Math.max(0, Math.min((dur || 1e9) - .04, t));
+}
 const lookDef = id => D.LOOKS.find(l => l.id === id) || D.LOOKS[0];
 function fxDefaults(id) { const d = fxDef(id), o = {}; if (d) d.p.forEach(q => o[q.k] = q.d); return o; }
 function curveVal(cu, u) {
@@ -80,7 +102,7 @@ function drive(P, f, local, T, len) {
 const easeOut = q => 1 - Math.pow(1 - q, 3), easeIn = q => q * q * q;
 const backOut = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
 const bounceOut = x => { const n = 7.5625, d = 2.75; if (x < 1 / d) return n * x * x; if (x < 2 / d) return n * (x -= 1.5 / d) * x + .75; if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + .9375; return n * (x -= 2.625 / d) * x + .984375; };
-DT.fxu = {clamp, clen, cend, fxDef, trDef, lookDef, fxDefaults, curveVal, cumTable, srcAt, rateAt, bez, val, pv, interp, expr, lastBeat, beatEnv, nz, rng, drive, seedOf};
+DT.fxu = {clamp, clen, cend, fxDef, trDef, xtDef, txPairs, txExt, srcAtX, lookDef, fxDefaults, curveVal, cumTable, srcAt, rateAt, bez, val, pv, interp, expr, lastBeat, beatEnv, nz, rng, drive, seedOf};
 
 /* ---------- text and shapes drawn on 2D canvases ---------- */
 const MC = document.createElement('canvas').getContext('2d');
@@ -233,6 +255,7 @@ DT.makeRenderer = function (env) {
     const p = P(), CW = p.w, CH = p.h;
     const r = {a:1, dx:0, dy:0, ds:1, dr:0, rx:0, ry:0, sx:1, sy:1, ov:null, tm:null, post:[]};
     const ends = [];
+    if (local < 0 || local > len) return r;
     if (c.tin && c.tin.type !== 'none') { const d = Math.min(c.tin.d || .4, len / 2); if (local < d) ends.push([c.tin.type, 1 - clamp(local / d, 0, 1), 1]); }
     if (c.tout && c.tout.type !== 'none') { const d = Math.min(c.tout.d || .4, len / 2); if (local > len - d) ends.push([c.tout.type, 1 - clamp((len - local) / d, 0, 1), -1]); }
     ends.forEach(([type, q, dir]) => {
@@ -465,6 +488,14 @@ DT.makeRenderer = function (env) {
     if (r.post.length) out = post(r.post, out, k, T, seedOf(c.id));
     return out;
   }
+  /* motion blur: average the layer over the shutter, like a real camera (Pro) */
+  function mbBuf(c, T, k) {
+    const n = G.getHQ && G.getHQ() ? 10 : 5, sh = clamp(+(c.mb.sh || 180), 1, 720) / 360 / 30; let out = null, cnt = 0;
+    for (let i = 0; i < n; i++) { const b = layerBuf(c, T + (i / (n - 1) - .5) * sh, k); if (!b) continue; cnt++; if (!out) { out = b; continue; } const o = G.fb(); G.mix(out, b, o, 1 / cnt); G.free(out); G.free(b); out = o; }
+    return out;
+  }
+  const LB = (c, T, k) => c.mb && +c.mb.on ? mbBuf(c, T, k) : layerBuf(c, T, k);
+  const MATTE = {alpha:1, alphainv:2, luma:3, lumainv:4};
   function effectClip(c, acc, T, k) {
     const p = P(), local = T - c.start, len = clen(c), lt = choppyTime(c, local);
     const r = trans(c, local, len, T, k);
@@ -483,7 +514,7 @@ DT.makeRenderer = function (env) {
   }
   function busy(T) {
     const p = P(); if (!p) return false;
-    for (const t of p.tracks) { if (t.hide) continue; for (const c of t.clips) { if (c.type !== 'video' || T < c.start || T >= cend(c)) continue; const e = env.els.get(c.id); if (!e || e.el.seeking || e.el.readyState < 2) return true; } }
+    for (const t of p.tracks) { if (t.hide) continue; for (const c of t.clips) { if (c.type !== 'video') continue; const x = txExt(c, t.clips); if (T < c.start - x.pre || T >= cend(c) + x.post) continue; const e = env.els.get(c.id); if (!e || e.el.seeking || e.el.readyState < 2) return true; } }
     return false;
   }
   function render(target, tctx, T, opts = {}) {
@@ -494,12 +525,27 @@ DT.makeRenderer = function (env) {
     if (T < lastT - .05 || T > lastT + .5) { echoes.forEach(e => G.free(e.b)); echoes.clear(); }
     lastT = T;
     let acc = G.fb(); const bg = G.hex3(p.bgc || '#000000'); G.clear(acc, [bg[0], bg[1], bg[2], 1]);
+    // track mattes: a clip uses the clip on the track above as its matte, and that clip is not drawn itself
+    const mattes = new Map(), used = new Set(), act = x => x.type !== 'audio' && x.type !== 'effect' && T >= x.start && T < cend(x);
+    for (let ti = 1; ti < p.tracks.length; ti++) { const t = p.tracks[ti]; if (t.hide) continue; for (const c of t.clips) { if (!MATTE[c.matte] || !act(c)) continue; const up = p.tracks[ti - 1], src = up && !up.hide && up.clips.find(act); if (src) { mattes.set(c, src); used.add(src); } } }
     for (let ti = p.tracks.length - 1; ti >= 0; ti--) {
       const t = p.tracks[ti]; if (t.hide) continue;
+      const pairs = txPairs(t.clips).filter(q => T >= q.t0 && T < q.t1), inPair = new Set(), done = new Set();
+      pairs.forEach(q => { inPair.add(q.a); inPair.add(q.b); });
       for (const c of t.clips) {
+        if (inPair.has(c)) {
+          const q = pairs.find(x => x.a === c || x.b === c); if (done.has(q)) continue; done.add(q);
+          const la = LB(q.a, T, k), lb = LB(q.b, T, k), z = () => { const e = G.fb(); G.clear(e, [0, 0, 0, 0]); return e; };
+          const A = la || z(), B = lb || z(), mix = G.fb();
+          G.setTime(T, seedOf(q.b.id)); G.xt(A, B, mix, q.def.m, clamp((T - q.t0) / q.d, 0, 1), q.def.dir);
+          G.free(A); G.free(B);
+          const o = G.fb(); G.blend(acc, mix, o, BL[q.b.blend] || 0, 1); G.free(acc); G.free(mix); acc = o; continue;
+        }
         if (c.type === 'audio' || T < c.start || T >= cend(c)) continue;
         if (c.type === 'effect') { acc = effectClip(c, acc, T, k); continue; }
-        const lb = layerBuf(c, T, k); if (!lb) continue;
+        if (used.has(c)) continue;
+        let lb = LB(c, T, k); if (!lb) continue;
+        if (mattes.has(c)) { const mb = LB(mattes.get(c), T, k); if (mb) { const o2 = G.fb(); G.matte(lb, mb, o2, MATTE[c.matte]); G.free(lb); G.free(mb); lb = o2; } }
         const o = G.fb(); G.blend(acc, lb, o, BL[c.blend] || 0, 1); G.free(acc); G.free(lb); acc = o;
       }
     }

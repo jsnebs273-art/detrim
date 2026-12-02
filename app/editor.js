@@ -3,7 +3,7 @@
 const DT = window.DT, D = DT.data, U = DT.fxu, {$, $$, esc, fmt, toast} = DT, st = DT.st;
 const ANIM = ['x','y','scale','rot','opacity'];
 const uid = () => 'c' + Math.random().toString(36).slice(2, 9);
-const {clamp, clen, cend, val, pv, srcAt, rateAt, fxDef, trDef} = U;
+const {clamp, clen, cend, val, pv, srcAt, rateAt, fxDef, trDef, xtDef, txPairs, txExt, srcAtX} = U;
 const num = v => Math.round(v * 1000) / 1000;
 const even = n => Math.max(2, Math.round(n / 2) * 2);
 const isPro = () => DT.st.plan !== 'core';
@@ -68,6 +68,7 @@ function fixClip(c) {
   if (c.type === 'shape') c.shape = Object.assign({}, D.SHAPE_DEFAULT, c.shape || {});
   c.fx = (c.fx || []).map(migrateFx).filter(Boolean);
   if (c.tin && !trDef(c.tin.type)) c.tin.type = 'none'; if (c.tout && !trDef(c.tout.type)) c.tout.type = 'none';
+  if (c.tx && !xtDef(c.tx.type)) delete c.tx;
   return c;
 }
 
@@ -177,15 +178,17 @@ function audioVol(c, local) { const len = clen(c); let v = c.volume ?? 1; if (c.
 function syncMedia(Tt, play) {
   for (const t of P.tracks) for (const c of t.clips) {
     if (c.type !== 'video' && c.type !== 'audio') continue;
-    const active = Tt >= c.start && Tt < cend(c);
+    const x = txExt(c, t.clips), active = Tt >= c.start - x.pre && Tt < cend(c) + x.post;
     if (!active) {
       const e0 = els.get(c.id);
-      if (play && c.start > Tt && c.start - Tt < 1.5) { const e = elFor(c); if (e && !e.primed) { e.primed = true; try { e.el.currentTime = srcAt(c, 0); } catch (err) {} } }
+      if (play && c.start - x.pre > Tt && c.start - x.pre - Tt < 1.5) { const e = elFor(c); if (e && !e.primed) { e.primed = true; try { e.el.currentTime = srcAtX(c, -x.pre, (media.get(c.media) || {}).dur); } catch (err) {} } }
       else if (e0) { if (!e0.el.paused) e0.el.pause(); e0.primed = false; }
       continue;
     }
     const e = elFor(c); if (!e) continue; const el = e.el;
-    const local = Tt - c.start, target = srcAt(c, local), vol = (t.mute || c.detached || exporting) ? 0 : audioVol(c, local);
+    const len = clen(c), local = Tt - c.start, target = srcAtX(c, local, (media.get(c.media) || {}).dur);
+    let vol = (t.mute || c.detached || exporting) ? 0 : audioVol(c, clamp(local, 0, len));
+    if (local < 0) vol *= clamp(1 + local / Math.max(.01, x.pre), 0, 1); else if (local > len) vol *= clamp(1 - (local - len) / Math.max(.01, x.post), 0, 1);
     if (e.gain) e.gain.gain.value = vol; else el.volume = Math.min(1, vol);
     if (play) {
       const rate = clamp(rateAt(c, local), .0625, 16);
@@ -213,12 +216,12 @@ function tick(now) {
   if (T >= hi) { if (loop && hi > 0) { T = lo; syncMedia(T, false); } else { T = d; stopPlay(); updateTime(); return; } }
   syncMedia(T, true);
   const t0 = performance.now(); R.render(cv, cx, T); const rt = performance.now() - t0; rtAvg = rtAvg ? rtAvg * .9 + rt * .1 : rt;
-  if (rtAvg > 28 && dyn > .5) { dyn = Math.max(.5, dyn - .25); setupCanvas(); rtAvg = 0; }
+  if (rtAvg > 28 && dyn > .35) { dyn = Math.max(.35, dyn - .2); setupCanvas(); rtAvg = 0; }
   updateTime(true); raf = requestAnimationFrame(tick);
 }
 function requestDraw() {
   if (!P || playing || drawPending || exporting || !R) return; drawPending = true;
-  requestAnimationFrame(() => { drawPending = false; if (!P || playing || exporting) return; syncMedia(T, false); R.render(cv, cx, T, {hold:!fresh}); fresh = false; if (!allClips().length) emptyMsg(); updateTime(); updateXf(); });
+  requestAnimationFrame(() => { drawPending = false; if (!P || playing || exporting) return; syncMedia(T, false); R.G.setHQ && R.G.setHQ(true); R.render(cv, cx, T, {hold:!fresh}); R.G.setHQ && R.G.setHQ(false); fresh = false; if (!allClips().length) emptyMsg(); updateTime(); updateXf(); });
 }
 function emptyMsg() { const W = cv.width, H = cv.height; cx.fillStyle = '#0b0b0d'; cx.fillRect(0, 0, W, H); cx.fillStyle = 'rgba(255,255,255,.5)'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = `600 ${Math.round(W / 22)}px Inter, Manrope, sans-serif`; cx.fillText('Import a video, song or photo', W / 2, H / 2 - W / 30); cx.font = `500 ${Math.round(W / 32)}px Inter, Manrope, sans-serif`; cx.fillText('or drop files anywhere', W / 2, H / 2 + W / 30); }
 function seek(t) { T = clamp(t, 0, Math.max(dur(), 0)); if (!playing) requestDraw(); updateTime(); softInsp(); }
@@ -310,6 +313,19 @@ function applyPreset(i, target) {
   pushHist(); s.fx.forEach(([id, p]) => addFx(id, p, true, c)); used('preset:' + i); sel = c.id; itab = 'fx'; commit();
   toast(s.n + ' added.' + (s.fx.some(x => +x[1].drive === 1) && !P.markers.length ? ' It hits on beats: detect beats on your song first.' : ''));
 }
+const prevClip = c => { const t = trackOf(c); return t ? t.clips.find(x => x !== c && x.type !== 'audio' && x.type !== 'effect' && Math.abs(cend(x) - c.start) < .05) : null; };
+const nextClip = c => { const t = trackOf(c); return t ? t.clips.find(x => x !== c && x.type !== 'audio' && x.type !== 'effect' && Math.abs(x.start - cend(c)) < .05) : null; };
+/* put a transition on a cut: on the clip itself if a clip ends where it starts, else on the clip right after it */
+function setXT(id, target) {
+  const def = xtDef(id); if (!def) return;
+  let c = target || (sel && find(sel));
+  if (!c || c.type === 'audio' || c.type === 'effect') { const m = mainTrack(), cuts = m.clips.filter(x => prevClip(x)); c = cuts.sort((x, y) => Math.abs(x.start - T) - Math.abs(y.start - T))[0]; }
+  if (!c) { toast('Put two clips next to each other first: a transition plays where one clip ends and the next one starts.', 5000); return; }
+  let b = prevClip(c) ? c : nextClip(c);
+  if (!b) { toast('This clip has no clip right before or after it on its track. Move two clips together, then add the transition.', 5000); return; }
+  pushHist(); b.tx = {type:id, d:(b.tx && b.tx.d) || .5}; used('xt:' + id); sel = b.id; itab = 'anim'; commit();
+  toast(def.n + ' added between ' + clipName(prevClip(b)) + ' and the next clip.' + (def.pro && !isPro() ? ' Pro transition: free to try, Pro to export.' : ''));
+}
 function setTrans(id, where, target) {
   const def = trDef(id); const c = target || needSel(['video','image','text','shape','effect']); if (!c) return;
   pushHist(); if (where !== 'out') c.tin = {type:id, d:c.tin.d || .4}; if (where !== 'in') c.tout = {type:id, d:c.tout.d || .4};
@@ -328,7 +344,7 @@ function splitAt(c, t) {
   for (const k in c.kf) { const ks = c.kf[k]; c.kf[k] = ks.filter(x => x.t <= local); c2.kf[k] = ks.filter(x => x.t >= local).map(x => Object.assign({}, x, {t:x.t - local})); }
   c2.fx.forEach(f => { for (const k in (f.kf || {})) f.kf[k] = f.kf[k].filter(x => x.t >= local).map(x => Object.assign({}, x, {t:x.t - local})); });
   c.fx.forEach(f => { for (const k in (f.kf || {})) f.kf[k] = f.kf[k].filter(x => x.t <= local); });
-  c.tout = {type:'none', d:.4}; c2.tin = {type:'none', d:.4};
+  c.tout = {type:'none', d:.4}; c2.tin = {type:'none', d:.4}; delete c2.tx;
   const t2 = trackOf(c); t2.clips.splice(t2.clips.indexOf(c) + 1, 0, c2);
   return c2;
 }
@@ -496,19 +512,20 @@ function clipHTML(c) {
   const b = [];
   if (c.curve) b.push('curve'); else if (c.speed !== 1) b.push(+c.speed.toFixed(2) + 'x');
   if (c.type !== 'effect' && c.fx.length) b.push(c.fx.length + ' fx'); if (c.look && c.look !== 'none' && c.type !== 'effect') b.push('look'); if (c.detached) b.push('muted');
-  if ([...c.fx.map(f => fxDef(f.id)), trDef(c.tin.type), trDef(c.tout.type)].some(d => d && d.pro)) b.push('Pro');
+  if ([...c.fx.map(f => fxDef(f.id)), trDef(c.tin.type), trDef(c.tout.type), c.tx && xtDef(c.tx.type)].some(d => d && d.pro)) b.push('Pro');
   const tin = c.tin.type !== 'none' ? Math.min(c.tin.d, len / 2) * pxs : 0, tout = c.tout.type !== 'none' ? Math.min(c.tout.d, len / 2) * pxs : 0;
   const bgs = (c.type === 'image' && m && m.thumb) ? `background-image:url(${m.thumb});` : '';
   const kts = [...new Set(Object.values(c.kf).flat().concat(c.fx.flatMap(f => Object.values(f.kf || {}).flat())).map(k => +k.t.toFixed(3)))];
   return `<div class="clip ${c.type}${sel === c.id || msel.has(c.id) ? ' sel' : ''}" data-clip="${c.id}" style="left:${c.start * pxs}px;width:${w}px;${bgs}">${c.type === 'video' ? `<canvas class="fs" data-fs="${c.id}"></canvas>` : ''}${c.type === 'audio' || c.type === 'video' ? `<canvas class="wf" data-wf="${c.id}"></canvas>` : ''}${tin ? `<span class="tin" style="width:${tin}px"></span>` : ''}${tout ? `<span class="tout" style="width:${tout}px"></span>` : ''}<span class="cl"><svg class="i"><use href="#${ICONS[c.type]}"/></svg>${esc(String(clipName(c)).replace(/\n/g, ' '))}</span><span class="badges">${b.map(x => `<i${x === 'Pro' ? ' class="pro"' : ''}>${x}</i>`).join('')}</span>${kts.map(t => `<b class="kd" style="left:${t * pxs}px"></b>`).join('')}<span class="h l" data-h="l"></span><span class="h r" data-h="r"></span></div>`;
 }
+document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('[data-txc]'); if (!b) return; e.stopPropagation(); e.preventDefault(); sel = b.dataset.txc; itab = 'anim'; commit(); setTimeout(() => { const s2 = [...document.querySelectorAll('#insp .isec')].find(x => /Transition from/.test(x.textContent)); if (s2) s2.scrollIntoView({block:'nearest'}); }, 30); }, true);
 function renderTimeline() {
   if (!P) return;
   const d = Math.max(dur() + 15, 30);
   $('#tlinner').style.width = d * pxs + 'px';
   $('#tlheads').innerHTML = P.tracks.map(t => `<div class="th${t.id === P.main ? ' main' : ''}" data-tid="${t.id}" style="height:${t.h}px"><span class="tn" title="Double-click to rename">${esc(tname(t))}</span>${t.id === P.main ? '<i class="mainb" title="Main track: new videos line up here">Main</i>' : ''}<span class="tbtns"><button class="ib" data-tlock="${t.id}" title="${t.lock ? 'Unlock' : 'Lock'} track" aria-pressed="${t.lock}"><svg class="i"><use href="#lock"/></svg></button><button class="ib" data-thide="${t.id}" title="${t.hide ? 'Show' : 'Hide'} track" aria-pressed="${t.hide}"><svg class="i"><use href="#eye"/></svg></button><button class="ib" data-tmute="${t.id}" title="${t.mute ? 'Unmute' : 'Mute'} track" aria-pressed="${t.mute}"><svg class="i"><use href="#${t.mute ? 'mute' : 'vol'}"/></svg></button></span><i class="tres" data-tres="${t.id}" title="Drag to resize"></i></div>`).join('') + '<div class="th add"><button class="tb" id="bAddTrack2"><svg class="i"><use href="#plus"/></svg><span>Add track</span></button></div>';
   $('#truler').innerHTML = rulerHTML(d);
-  $('#tracks').innerHTML = P.tracks.map(t => `<div class="trk${t.hide ? ' hid' : ''}${t.lock ? ' lk' : ''}${t.id === P.main ? ' main' : ''}" data-track="${t.id}" style="height:${t.h}px">${t.clips.map(clipHTML).join('')}</div>`).join('') + '<div class="trk newtrk" data-newtrack="1"><span>Drop here to make a new track</span></div>';
+  $('#tracks').innerHTML = P.tracks.map(t => `<div class="trk${t.hide ? ' hid' : ''}${t.lock ? ' lk' : ''}${t.id === P.main ? ' main' : ''}" data-track="${t.id}" style="height:${t.h}px">${t.clips.map(clipHTML).join('')}${txPairs(t.clips).map(q => `<button class="txb${q.def.pro ? ' pro' : ''}" data-txc="${q.b.id}" style="left:${q.t0 * pxs}px;width:${Math.max(16, q.d * pxs)}px" title="${esc(q.def.n)}, ${num(q.d)} s. Click to change." aria-label="Transition: ${esc(q.def.n)}"><svg class="i"><use href="#trans"/></svg></button>`).join('')}</div>`).join('') + '<div class="trk newtrk" data-newtrack="1"><span>Drop here to make a new track</span></div>';
   drawStrips(); drawWaves(); updateTime(); cleanupEls();
   $('#bUndo').disabled = !hist.length; $('#bRedo').disabled = !fut.length;
 }
@@ -740,6 +757,7 @@ function renderInsp() {
       }
       h += sec('Mask', maskUI(c));
       h += sec('Blending', `<div class="frow">${c.type === 'video' || c.type === 'image' ? selF('fit', 'Fit', [['cover','Fill frame'],['contain','Fit inside']], c.fit) : ''}${selF('blend', 'Blend mode', BLENDS, c.blend)}</div>`);
+      h += sec('Pro compositing', `<div class="frow">${selF('matte', 'Track matte' + (isPro() ? '' : ' (Pro)'), [['none','None'],['alpha','Shape of the layer above'],['alphainv','Outside the layer above'],['luma','Bright parts above'],['lumainv','Dark parts above']], c.matte || 'none')}${selF('mb.on', 'Motion blur' + (isPro() ? '' : ' (Pro)'), [['0','Off'],['1','On']], String(c.mb && +c.mb.on ? 1 : 0))}</div>` + (c.mb && +c.mb.on ? slider(c, 'mb.sh', 'Shutter angle', 30, 720, 5, 180, '°') : '') + '<p class="k" style="margin:4px 0 0">Track matte: put text or a shape on the track above to show this clip only inside it, like video inside a title. Motion blur smears fast moves and keyframes like a real camera.</p>');
     }
   }
   if (itab === 'text') {
@@ -753,7 +771,10 @@ function renderInsp() {
     h += sec('Shape', `<div class="frow">${selF('shape.kind', 'Type', [['rect','Box'],['circle','Circle'],['arrow','Arrow'],['star','Star'],['heart','Heart'],['bubble','Speech bubble'],['button','Button'],['progress','Progress bar'],['frame','Frame border'],['fill','Color background'],['gradient','Gradient background']], s.kind)}${colF('shape.color', 'Color', s.color)}</div>` + (full ? '' : slider(c, 'shape.w', 'Width', 4, 3000, 1, 400) + slider(c, 'shape.h', 'Height', 4, 3000, 1, 300)) + (['rect','button','progress'].includes(s.kind) ? slider(c, 'shape.radius', 'Corner radius', 0, 400, 1, 0) : '') + (['gradient','progress'].includes(s.kind) ? colF('shape.color2', s.kind === 'progress' ? 'Track color' : 'Second color', s.color2) : '') + (!full && s.kind !== 'progress' ? `<div class="frow">${colF('shape.stroke', 'Outline color', s.stroke)}<span></span></div>` + slider(c, 'shape.sw', 'Outline', 0, 40, 1, 0) : '') + (s.kind === 'frame' ? slider(c, 'shape.sw', 'Border width', 2, 200, 1, 24) : '') + (['bubble','button'].includes(s.kind) ? `<label class="ffield"><span>Label</span><input class="inp" data-k="shape.text" value="${esc(s.text)}"></label>${colF('shape.tcolor', 'Label color', s.tcolor)}` : ''));
   }
   if (itab === 'anim') {
-    h += sec('Transitions', `<div class="frow">${selF('tin.type', 'In', transOpts, c.tin.type)}${selF('tout.type', 'Out', transOpts, c.tout.type)}</div>` + slider(c, 'tin.d', 'In length', .05, 2, .05, .4, 's') + slider(c, 'tout.d', 'Out length', .05, 2, .05, .4, 's') + '<button class="lnk" data-lt="trans">Browse transitions with previews</button>');
+    if (c.type !== 'effect' && c.type !== 'audio') { const pc = prevClip(c), xo = [['none', 'None']].concat(D.XTRANS.map(t => [t.id, t.n + (t.pro ? ' (Pro)' : '')]));
+      h += sec('Transition from the clip before', pc ? `<p class="k" style="margin:0 0 6px">Blends the end of ${esc(clipName(pc))} into the start of this clip.</p><div class="frow">${selF('tx.type', 'Type', xo, (c.tx && c.tx.type) || 'none')}</div>` + (c.tx && xtDef(c.tx.type) ? slider(c, 'tx.d', 'Length', .1, 3, .05, .5, 's') : '') + '<button class="lnk" data-lt="trans">Browse transitions with previews</button>'
+        : '<p class="k" style="margin:0">Put this clip right after another clip on the same track, with no gap, to blend the two with a transition.</p>'); }
+    h += sec('Intro and outro animation', `<p class="k" style="margin:0 0 6px">Animates this clip alone as it starts or ends.</p><div class="frow">${selF('tin.type', 'In', transOpts, c.tin.type)}${selF('tout.type', 'Out', transOpts, c.tout.type)}</div>` + slider(c, 'tin.d', 'In length', .05, 2, .05, .4, 's') + slider(c, 'tout.d', 'Out length', .05, 2, .05, .4, 's'));
     h += `<div class="isec"><button class="btn sm" data-act="graph" style="width:100%"><svg class="i"><use href="#graph"/></svg>Open Graph Editor</button><p class="k" style="margin:6px 0 4px">Shape keyframe curves and speed like After Effects. Shift+F3, F9 for Easy Ease.</p></div>`;
     if (c.type !== 'effect') { c.ex = c.ex || {};
       h += sec('Expressions', '<p class="k">Automatic motion on top of keyframes, like After Effects expressions.</p>' + ANIM.map(k => { const x = c.ex[k] || {t:'none'}, on = x.t && x.t !== 'none';
@@ -854,8 +875,8 @@ function onInspInput(e) {
 function onInspChange(e) {
   if (e.target.dataset.ex) { onInspInput(e); armed = true; return; }
   const k = e.target.dataset.k;
-  if (k === 'speed' || k === 'text.s' || k === 'shape.kind' || k === 'name' || (k && (k.startsWith('tin') || k.startsWith('tout')))) renderTimeline();
-  if (k === 'shape.kind' || k === 'text.bgOn' || k === 'mask.type' || k === 'tin.type' || k === 'tout.type') renderInsp();
+  if (k === 'speed' || k === 'text.s' || k === 'shape.kind' || k === 'name' || (k && (k.startsWith('tin') || k.startsWith('tout') || k.startsWith('tx') || k === 'matte' || k === 'mb.on'))) renderTimeline();
+  if (k === 'shape.kind' || k === 'text.bgOn' || k === 'mask.type' || k === 'tin.type' || k === 'tout.type' || k === 'tx.type' || k === 'mb.on' || k === 'matte') renderInsp();
   if (e.target.dataset.fk === 'drive') { onInspInput(e); }
   armed = true;
 }
@@ -934,7 +955,7 @@ const PFX = {blurzoom:'highway', speedlines:'tunnel', manga:'street', noir:'stre
 const PGRP = {Luxury:'atrium', Shake:'canal', Hits:'highway', Looks:'street'};
 const TPLP = ['city','night','canal','sunrise','street','atrium','promenade','highway','bridge','dawn'];
 const pl = n => thumbMedia.has('pl:' + n) ? 'pl:' + n : 'sample';
-const plateFor = (kind, key) => kind === 'fx' ? pl(PFX[key] || PCAT[(fxDef(key) || {}).cat] || 'canal') : kind === 'preset' ? pl(PGRP[(D.PRESETS[key] || {}).g] || 'canal') : kind === 'look' ? pl('canal') : kind === 'tr' ? pl('canal') : pl('promenade');
+const plateFor = (kind, key) => kind === 'xt' ? pl('city') : kind === 'fx' ? pl(PFX[key] || PCAT[(fxDef(key) || {}).cat] || 'canal') : kind === 'preset' ? pl(PGRP[(D.PRESETS[key] || {}).g] || 'canal') : kind === 'look' ? pl('canal') : kind === 'tr' ? pl('canal') : pl('promenade');
 const TP = {w:320, h:200, bgc:'#000000', markers:Array.from({length:80}, (_, i) => ({t:i * .5, k:'beat'})), tracks:[{id:'t', clips:[], hide:false}, {id:'v', clips:[], hide:false}]};
 let TR = null; const getTR = () => TR || (TR = DT.makeRenderer({P:() => TP, media:thumbMedia, els:new Map()}));
 function thumbClips(kind, key) {
@@ -943,6 +964,7 @@ function thumbClips(kind, key) {
   if (kind === 'fx') { const d = fxDef(key); base.fx = [{id:key, p:Object.assign(U.fxDefaults(key), +U.fxDefaults(key).drive === 1 ? {drive:2, rate:8} : {}), kf:{}}]; if (['outline','shadow','longshadow'].includes(key)) { const t = Object.assign(newClip('text', null, 3), {id:'tt', scale:.3}); t.text = Object.assign({}, D.TEXT_DEFAULT, {s:'DeTrim', font:'Anton', size:200, weight:400, anim:'none', animOut:'none'}); t.fx = base.fx; base.fx = []; base.color = {brightness:60}; return [base, t]; } return [base, null]; }
   if (kind === 'preset') { base.fx = D.PRESETS[key].fx.map(([id, p]) => ({id, p:Object.assign(U.fxDefaults(id), p, +p.drive === 1 ? {drive:2} : {}), kf:{}})); return [base, null]; }
   if (kind === 'tr') { const b = Object.assign(newClip('image', pl('sunrise'), 3), {id:'tb2', start:.4}); b.tin = {type:key, d:.8}; return [base, b]; }
+  if (kind === 'xt') { base.out = 1.5; const b = Object.assign(newClip('image', pl('sunrise'), 1.5), {id:'tb3', start:1.5}); b.tx = {type:key, d:1}; return [base, b, true]; }
   if (kind === 'look') { base.look = key; return [base, null]; }
   if (kind === 'text') { const t = Object.assign(newClip('text', null, 3), {id:'tt', scale:.3}); t.text = Object.assign({}, D.TEXT_DEFAULT, D.TEXTS[key].t); base.color = {brightness:55}; return [base, t]; }
   if (kind === 'shape') { const full = ['fill','gradient','frame'].includes(D.SHAPES[key].s.kind), s = Object.assign(newClip('shape', null, 3), {id:'ts', scale:full ? 1 : .32}); s.shape = Object.assign({}, D.SHAPE_DEFAULT, D.SHAPES[key].s); if (full) { s.shape.sw = (s.shape.sw || 20) * .3; } base.color = {brightness:70}; return [base, s]; }
@@ -950,12 +972,12 @@ function thumbClips(kind, key) {
 }
 function drawThumb(cnv, kind, key, t) {
   const R2 = getTR(); if (!R2) return;
-  const [a, b] = thumbClips(kind, key); TP.tracks[1].clips = [a]; TP.tracks[0].clips = b ? [b] : [];
+  const [a, b, same] = thumbClips(kind, key); if (same) { TP.tracks[1].clips = [a, b]; TP.tracks[0].clips = []; } else { TP.tracks[1].clips = [a]; TP.tracks[0].clips = b ? [b] : []; }
   if (cnv.width !== 256) { cnv.width = 256; cnv.height = 160; }
   try { R2.render(cnv, cnv.getContext('2d'), t); } catch (e) {}
 }
 const LTABS = [['media','Media','folder'],['text','Text','type'],['shapes','Shapes','shape'],['effects','Effects','spark'],['trans','Transitions','trans'],['looks','Filters','palette'],['audio','Audio','note'],['plug','Plugins','plug'],['web','Browser','globe'],['ai','AI','spark']];
-const CHIPS = {effects:['All','Presets','Favorites','Recent','Pro'].concat(D.FX_CATS), media:['All','Video','Audio','Photos'], text:['All','Animated','Glow'], trans:['All','Basic','Moves','Wipes','Glitch','Pro']};
+const CHIPS = {effects:['All','Presets','Favorites','Recent','Pro'].concat(D.FX_CATS), media:['All','Video','Audio','Photos'], text:['All','Animated','Glow'], trans:['All','Basic','Moves','Wipes','Glitch','Light','Intro and outro','Pro']};
 const TRCAT = id => /wipe|iris|barn|clock|blinds|luma/.test(id) ? 'Wipes' : /glitch|rgb|pixel|burn|shake|twirl|ripple/.test(id) ? 'Glitch' : /slide|whip|spin|flip|drop|bounce|zoom|squeeze|tvoff/.test(id) ? 'Moves' : 'Basic';
 function card(kind, key, name, desc, pro) {
   const fav = kind === 'fx' && st.favs.includes(key);
@@ -998,7 +1020,12 @@ function renderLib() {
       else h += `<div class="vgrid">${list.map(f => card('fx', f.id, f.n, f.d, f.pro)).join('')}</div>`;
     }
   }
-  if (libTab === 'trans') { const L2 = D.TRANS.filter(t => t.id !== 'none' && match(t.n) && (libChip === 'All' || (libChip === 'Pro' ? t.pro : TRCAT(t.id) === libChip))); h += `<p class="k hint">Click to use at the start of the selected clip. Right-click a card for the end or both.</p><div class="vgrid">${L2.map(t => card('tr', t.id, t.n, '', t.pro)).join('')}</div>`; }
+  if (libTab === 'trans') {
+    const X = D.XTRANS.filter(t => match(t.n) && (libChip === 'All' || (libChip === 'Pro' ? t.pro : libChip === 'Intro and outro' ? false : t.c === libChip)));
+    const L2 = D.TRANS.filter(t => t.id !== 'none' && match(t.n) && (libChip === 'All' || libChip === 'Intro and outro' || (libChip === 'Pro' && t.pro)));
+    if (X.length) h += `<p class="k hint">Between clips: click to blend the selected clip with the clip before it, or drop a card on a cut.</p><div class="vgrid">${X.map(t => card('xt', t.id, t.n, t.n + ': plays across the cut between two clips', t.pro)).join('')}</div>`;
+    if (L2.length) h += `<h4 class="lh">Intro and outro animations</h4><p class="k hint">Animates one clip on its own as it starts. Right-click a card for the end or both.</p><div class="vgrid">${L2.map(t => card('tr', t.id, t.n, '', t.pro)).join('')}</div>`;
+  }
   if (libTab === 'looks') h += `<p class="k hint">Click to grade the selected clip, or with nothing selected, add a filter layer that grades everything below.</p><div class="vgrid">${D.LOOKS.filter(l => l.id !== 'none' && match(l.n)).map(l => card('look', l.id, l.n, '')).join('')}</div>`;
   if (libTab === 'audio') {
     h += `<div class="tool"><b>Detect beats</b><p class="k">Finds the beats in your song and drops yellow markers. Effects set to On beats hit with them.</p><button class="btn sm pri" data-act="beats"><svg class="i"><use href="#note"/></svg>Detect beats</button></div>
@@ -1018,22 +1045,23 @@ function renderLib() {
 let thumbQ = [], thumbRaf = 0;
 function queueThumbs() {
   thumbQ = $$('#libpane canvas.vth'); cancelAnimationFrame(thumbRaf);
-  const step = () => { const t0 = performance.now(); while (thumbQ.length && performance.now() - t0 < 12) { const c = thumbQ.shift(); const k = c.dataset.tk, v = ['fx','look','tr'].includes(k) ? c.dataset.tv : +c.dataset.tv; drawThumb(c, k, v, k === 'tr' ? (/flash|white|dark/.test(v) ? 1.05 : .8) : k === 'text' || k === 'shape' ? 1.2 : 1.1); } if (thumbQ.length) thumbRaf = requestAnimationFrame(step); };
+  const step = () => { const t0 = performance.now(); while (thumbQ.length && performance.now() - t0 < 12) { const c = thumbQ.shift(); const k = c.dataset.tk, v = ['fx','look','tr','xt'].includes(k) ? c.dataset.tv : +c.dataset.tv; drawThumb(c, k, v, k === 'xt' ? 1.35 : k === 'tr' ? (/flash|white|dark/.test(v) ? 1.05 : .8) : k === 'text' || k === 'shape' ? 1.2 : 1.1); } if (thumbQ.length) thumbRaf = requestAnimationFrame(step); };
   thumbRaf = requestAnimationFrame(step);
 }
 let hoverRaf = 0, hoverCard = null;
 function animateCard(cardEl) {
   cancelAnimationFrame(hoverRaf); if (!cardEl) return;
-  const c = cardEl.querySelector('canvas.vth'); if (!c) return; const k = c.dataset.tk, key = ['fx','look','tr'].includes(k) ? c.dataset.tv : +c.dataset.tv, t0 = performance.now();
-  const step = now => { const t = (now - t0) / 1000; drawThumb(c, k, key, k === 'tr' ? t % 2 : k === 'text' || k === 'shape' ? t % 2.5 : .2 + t); hoverRaf = requestAnimationFrame(step); };
+  const c = cardEl.querySelector('canvas.vth'); if (!c) return; const k = c.dataset.tk, key = ['fx','look','tr','xt'].includes(k) ? c.dataset.tv : +c.dataset.tv, t0 = performance.now();
+  const step = now => { const t = (now - t0) / 1000; drawThumb(c, k, key, k === 'xt' ? .6 + (t % 1.8) : k === 'tr' ? t % 2 : k === 'text' || k === 'shape' ? t % 2.5 : .2 + t); hoverRaf = requestAnimationFrame(step); };
   hoverRaf = requestAnimationFrame(step);
 }
 function useCard(kind, key, where, target, asLayer, at, trackId) {
-  if (!target && !asLayer && msel.size > 1 && ['fx', 'preset', 'look', 'tr'].includes(kind)) { const list = allClips().filter(c => msel.has(c.id) && c.type !== 'audio'); pushHist(); list.forEach(c => { if (kind === 'fx') addFx(key, null, true, c); else if (kind === 'preset') D.PRESETS[+key].fx.forEach(([id, p]) => addFx(id, p, true, c)); else if (kind === 'look' && c.type !== 'text' && c.type !== 'shape') { c.look = key; c.lookAmt = 1; } else if (kind === 'tr') c[where === 'out' ? 'tout' : 'tin'] = {type:key, d:.4}; }); commit(); toast('Applied to ' + list.length + ' clips.'); return; }
+  if (!target && !asLayer && msel.size > 1 && ['fx', 'preset', 'look', 'tr', 'xt'].includes(kind)) { const list = allClips().filter(c => msel.has(c.id) && c.type !== 'audio'); pushHist(); list.forEach(c => { if (kind === 'fx') addFx(key, null, true, c); else if (kind === 'preset') D.PRESETS[+key].fx.forEach(([id, p]) => addFx(id, p, true, c)); else if (kind === 'look' && c.type !== 'text' && c.type !== 'shape') { c.look = key; c.lookAmt = 1; } else if (kind === 'tr') c[where === 'out' ? 'tout' : 'tin'] = {type:key, d:.4}; else if (kind === 'xt' && prevClip(c)) c.tx = {type:key, d:.5}; }); commit(); toast('Applied to ' + list.length + ' clips.'); return; }
   const tgt = target || (asLayer ? null : selVisual());
   if (kind === 'fx') { if (tgt && !asLayer) addFx(key, null, false, tgt); else addEffectLayer([[key, {}]], null, at, trackId); }
   else if (kind === 'preset') { if (tgt && !asLayer) applyPreset(+key, tgt); else addEffectLayer(D.PRESETS[+key].fx, null, at, trackId, D.PRESETS[+key].n); }
   else if (kind === 'tr') setTrans(key, where || 'in', target);
+  else if (kind === 'xt') setXT(key, target);
   else if (kind === 'look') { if (tgt && !asLayer && tgt.type !== 'text' && tgt.type !== 'shape') setLook(key, tgt); else addEffectLayer([], key, at, trackId, U.lookDef(key).n); }
   else if (kind === 'text') addText(+key, at, trackId);
   else if (kind === 'shape') addShape(+key, at, trackId);
@@ -1073,7 +1101,7 @@ function drawPal() {
 function runPal(i) { const c = palItems[i]; closePal(); if (c) setTimeout(() => c.f(), 0); }
 
 /* ---------- export ---------- */
-function proItemsUsed() { const s = new Set(); allClips().forEach(c => { c.fx.forEach(f => { const d = fxDef(f.id); if (d && d.pro && !f.off) s.add(d.n); }); [c.tin, c.tout].forEach(x => { const d = x && trDef(x.type); if (d && d.pro) s.add(d.n); }); }); return [...s]; }
+function proItemsUsed() { const s = new Set(); allClips().forEach(c => { c.fx.forEach(f => { const d = fxDef(f.id); if (d && d.pro && !f.off) s.add(d.n); }); [c.tin, c.tout].forEach(x => { const d = x && trDef(x.type); if (d && d.pro) s.add(d.n); }); const xd = c.tx && xtDef(c.tx.type); if (xd && xd.pro) s.add(xd.n); if (c.matte && c.matte !== 'none') s.add('Track matte'); if (c.mb && +c.mb.on) s.add('Motion blur'); }); return [...s]; }
 const isUltra = () => DT.st.plan === 'ultra';
 async function exportDlg() {
   if (!P || !R) return; stopPlay(); const d = dur(); if (d <= 0) { toast('Add a clip first.'); return; }
@@ -1117,8 +1145,8 @@ const safeName = () => (P.name || 'detrim').replace(/[^\w\- ]+/g, '').trim().rep
 async function seekExact(T2) {
   const waits = [];
   for (const t of P.tracks) for (const c of t.clips) {
-    if (c.type !== 'video' || T2 < c.start || T2 >= cend(c) || t.hide) continue;
-    const e = elFor(c); if (!e) continue; const el = e.el, target = srcAt(c, T2 - c.start);
+    if (c.type !== 'video' || t.hide) continue; const x = txExt(c, t.clips); if (T2 < c.start - x.pre || T2 >= cend(c) + x.post) continue;
+    const e = elFor(c); if (!e) continue; const el = e.el, target = srcAtX(c, T2 - c.start, (media.get(c.media) || {}).dur);
     if (!el.paused) el.pause();
     if (Math.abs(el.currentTime - target) > .0005 || el.readyState < 2) {
       waits.push(new Promise(r => { let done = false; const fin = () => { if (!done) { done = true; r(); } }; el.addEventListener('seeked', fin, {once:true}); setTimeout(fin, 2500); try { el.currentTime = target; } catch (er) { fin(); } }));
@@ -1163,12 +1191,20 @@ async function runExport(fmtSel, shortSide, fps, mbps, useRange, loud) {
 }
 
 /* ---------- wiring ---------- */
-function setupCanvas() { if (!P) return; const q = (+$('#pq').value || 960) * dyn, k = Math.min(1, q / Math.max(P.w, P.h)), w = even(P.w * k), h = even(P.h * k); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; fresh = true; } const v = P.w + 'x' + P.h; if (![...$('#aspect').options].some(o => o.value === v)) $('#aspect').insertAdjacentHTML('beforeend', `<option value="${v}">${P.w} × ${P.h}</option>`); $('#aspect').value = v; fitCanvas(); }
+/* preview size. Auto: as many pixels as the preview box shows on this screen (sharp at any size, fullscreen too), never more than the project */
+function previewSide() {
+  const sel2 = +$('#pq').value, big = Math.max(P.w, P.h), cap = Math.min(big, (R && R.G.maxSize && R.G.maxSize()) || 8192);
+  if (sel2 === 9999) return cap;
+  if (sel2) return Math.min(cap, sel2);
+  const h = $('#canholder'), fs = document.fullscreenElement, aw = fs ? innerWidth : h.clientWidth - 28, ah = fs ? innerHeight : h.clientHeight - 28, s = Math.min(Math.max(1, aw) / P.w, Math.max(1, ah) / P.h);
+  return Math.min(cap, Math.max(720, Math.ceil(big * s * (devicePixelRatio || 1))));
+}
+function setupCanvas() { if (!P) return; const q = previewSide() * dyn, k = Math.min(1, q / Math.max(P.w, P.h)), w = even(P.w * k), h = even(P.h * k); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; fresh = true; } const v = P.w + 'x' + P.h; if (![...$('#aspect').options].some(o => o.value === v)) $('#aspect').insertAdjacentHTML('beforeend', `<option value="${v}">${P.w} × ${P.h}</option>`); $('#aspect').value = v; fitCanvas(); }
 function fitTimeline() { if (geOn) { geFit(); return; } const w = $('#tlscroll').clientWidth - 40, d = Math.max(dur(), 5); pxs = clamp(w / d, 10, 400); $('#tlZoom').value = pxs; renderTimeline(); $('#tlscroll').scrollLeft = 0; }
 const typing = e => { const t = e.target; return t && ((t.tagName === 'INPUT' && !['range','checkbox','color'].includes(t.type)) || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'); };
 function ensureUI() {
   if (uiReady) return; uiReady = true; geUI();
-  $('#pq').value = String(st.prefs.q || 960); $('#bSnap').setAttribute('aria-pressed', String(snapOn)); $('#tlHint').textContent = hintText;
+  $('#pq').value = String(st.prefs.q ?? 0); $('#bSnap').setAttribute('aria-pressed', String(snapOn)); $('#tlHint').textContent = hintText;
   new ResizeObserver(() => fitCanvas()).observe($('#canholder'));
   $('#edBack').onclick = async () => { stopPlay(); closePal(); if (DT.browse) DT.browse.park(false); await saveProject(); DT.leaveStudio('ed'); };
   $('#tPlay').onclick = () => playing ? stopPlay() : play();
@@ -1225,7 +1261,7 @@ function ensureUI() {
     const id = e.dataTransfer.getData('text/detrim-media'), cardv = e.dataTransfer.getData('text/detrim-card'), te = e.target.closest('.trk'), cl = e.target.closest('.clip'), at = Math.max(0, xToT(e.clientX));
     let trackId = te && te.dataset.track;
     if (te && te.dataset.newtrack) { const mm = id && media.get(id), isA = (mm && mm.kind === 'audio') || (cardv && cardv.startsWith('sfx|')) || (!id && !cardv && [...e.dataTransfer.files].every(f => /^audio/.test(f.type))); pushHist(); trackId = insertTrack(isA ? P.tracks.length : 0).id; }
-    if (cardv) { const [k, v] = cardv.split('|'); if (cl && find(cl.dataset.clip) && ['fx','preset','look','tr'].includes(k)) useCard(k, v, 'in', find(cl.dataset.clip)); else if (k === 'tr') toast('Drop a transition on a clip.'); else useCard(k, v, 'in', null, true, at, trackId); return; }
+    if (cardv) { const [k, v] = cardv.split('|'); if (cl && find(cl.dataset.clip) && ['fx','preset','look','tr','xt'].includes(k)) { const tc = find(cl.dataset.clip); let tg = tc; if (k === 'xt') { const r = cl.getBoundingClientRect(), nx = nextClip(tc); if (e.clientX > r.left + r.width / 2 && nx) tg = nx; } useCard(k, v, 'in', tg); } else if (k === 'tr' || k === 'xt') toast('Drop a transition on a clip, near the cut you want.'); else useCard(k, v, 'in', null, true, at, trackId); return; }
     if (id) addClip(id, trackId, at);
     else if (e.dataTransfer.files.length) importFiles(e.dataTransfer.files, trackId, at);
   });
@@ -1347,6 +1383,8 @@ function ensureUI() {
     else if (k === 'Home') seek(0); else if (k === 'End') seek(dur());
     else if (k === '+' || k === '=') $('#bZin').click(); else if (k === '-') $('#bZout').click();
   });
+  let rsT = 0; const reSize = () => { clearTimeout(rsT); rsT = setTimeout(() => { if (P && !$('#ed').hidden && +$('#pq').value === 0) { setupCanvas(); requestDraw(); } }, 120); };
+  addEventListener('resize', reSize); document.addEventListener('fullscreenchange', reSize);
   addEventListener('resize', () => { if (P && !$('#ed').hidden) { drawStrips(); drawWaves(); if ($('#egraph')) drawEase(); if ($('#sgraph')) drawSpeed(); } });
   addEventListener('beforeunload', () => { if (P) saveProject(); });
 }
@@ -1774,6 +1812,25 @@ async function addSfx(kind, at, vol) {
   const m = await sfxMedia(kind); if (!m) return; const lead = {whoosh:.38, swish:.3, impact:0, riser:2.18}[kind], st = at - lead; if (st < 0 && kind !== 'impact') return;
   const c = newClip('audio', m.id, m.dur); c.start = num(Math.max(0, st)); c.in = 0; c.out = m.dur; c.volume = vol; c.auto = 1; const t = audioTrack(c.start, m.dur); t.clips.push(c);
 }
+/* Core plan: swap Pro effects and transitions made by Auto edit and Check and fix for free ones, so the edit always exports */
+const FREE_SUB = {handheld:'shake', jitter:'shake', twitch:'shake', wobble:'shake', zoombounce:'zoompulse', breathe:'zoompulse', squash:'zoompulse', bounce:'zoompulse', swing:'drift', orbit:'drift', tilt:'drift', weave:'drift',
+  spinblur:'zoomblur', blurzoom:'zoomblur', focus:'gblur', frosted:'gblur', lensblur:'gblur', smooth:'gblur', prismblur:'gblur', unsharp:'sharpen', clarity:'sharpen',
+  deepglow:'glow', neon:'glow', halation:'glow', starglow:'glow', glare:'glow', filmburn:'lightleak', rays:'lightleak', flare:'lightleak', expulse:'flash', negflash:'flash', colorstrobe:'strobe',
+  chromatic:'rgb', rgbshake:'rgb', wavyrgb:'rgb', shiftch:'rgb', blockglitch:'glitch', badtv:'static', interlace:'scanlines', compress:'pixelate', super8:'oldfilm', filmlook:'grain', bleach:'fade', dust:'grain',
+  lgg:'curves', splittone:'tint', tritone:'tint', duotone:'tint', photofilter:'tint', hdr:'brightcon', noir:'bw', crossprocess:'tealorange', cyberpunk:'tealorange'};
+const FREE_XT = {whipxL:'pushL', whipxR:'pushR', whipxU:'pushU', zoomx:'flash', zoomoutx:'cross', spinx:'flash', stretchx:'pushR', flipx3:'cross', cube:'pushL', door:'cross', lumax:'cross', grid:'dissolve', ink:'irisx', glitchx:'pixelx', rgbx:'flash', ripplex:'cross', swirl:'cross', warp:'cross', burnx:'flash', leak:'cross', flare:'flash', chromaz:'flash', shake:'flash'};
+function coreSafe() {
+  if (isPro() || !P) return 0; let n = 0;
+  allClips().forEach(c => {
+    c.fx = (c.fx || []).flatMap(f => { const d = fxDef(f.id); if (!d || !d.pro) return [f]; n++; const to = FREE_SUB[f.id]; if (!to || !fxDef(to)) return [];
+      const keep = fxDef(to).p.map(q => q.k), p = U.fxDefaults(to); keep.forEach(k => { if (f.p && f.p[k] != null) p[k] = f.p[k]; }); const kf = {}; for (const k in (f.kf || {})) if (keep.includes(k)) kf[k] = f.kf[k];
+      return [Object.assign({}, f, {id:to, p, kf})]; });
+    ['tin', 'tout'].forEach(w => { const d = c[w] && trDef(c[w].type); if (d && d.pro) { c[w] = {type:'fade', d:c[w].d}; n++; } });
+    const x = c.tx && xtDef(c.tx.type); if (x && x.pro) { c.tx = {type:FREE_XT[c.tx.type] || 'cross', d:c.tx.d}; n++; }
+    if (c.mb && +c.mb.on) { c.mb.on = 0; n++; }
+  });
+  return n;
+}
 async function autoEdit(o, onP) {
   o = o || {}; const style = styleKey(o.style), S = STYLES[style], k = clamp(o.intensity ?? .6, 0, 1), rng = rngOf(o.seed ?? 1), paceMul = o.pace === 'slow' ? 2 : o.pace === 'fast' ? .5 : 1;
   let pool = (o.media && o.media.length ? o.media.map(id => media.get(String(id))) : P.media.map(x => media.get(x.id))).filter(m => m && (m.kind === 'video' || m.kind === 'image'));
@@ -1863,9 +1920,11 @@ async function autoEdit(o, onP) {
     // transitions: hard cuts on the beat, a fill at the end of loud phrases, soft or dark dips between parts
     c.tin = {type:'none', d:.3}; c.tout = {type:'none', d:.3};
     if (i > 0) {
-      if (S.trans === 'hard') { const endPhrase = s.down && s.lvl >= 1 && !s.drop && (fillN++ % 2 === 1); if (endPhrase) c.tin = {type:S.fill === 'whip' ? (alt > 0 ? 'whipL' : 'whipR') : S.fill === 'glitch' ? 'glitch' : S.fill === 'shake' ? 'shake' : 'zoomblur', d:.16}; }
-      else if (S.trans === 'soft') { if (s.sect || (s.lvl === 0 && i % 3 === 0)) c.tin = {type:'blur', d:num(Math.min(.45, len * .3))}; }
-      else if (S.trans === 'dark') { if (s.sect || s.drop) c.tin = {type:'dark', d:num(Math.min(.6, len * .35))}; else if (i % 3 === 0) c.tin = {type:'fade', d:num(Math.min(.45, len * .3))}; }
+      // real transitions across the cut (the clip before keeps playing while this one comes in); Core gets the free ones
+      const pro = isPro(), xd = v => num(Math.min(v, len * .6, clen(clips[i - 1].c) * .6));
+      if (S.trans === 'hard') { const endPhrase = s.down && s.lvl >= 1 && !s.drop && (fillN++ % 2 === 1); if (endPhrase) { if (S.fill === 'whip') c.tx = {type:pro ? (alt > 0 ? 'whipxL' : 'whipxR') : (alt > 0 ? 'pushL' : 'pushR'), d:xd(.28)}; else if (S.fill === 'glitch') c.tx = {type:pro ? 'glitchx' : 'pixelx', d:xd(.24)}; else if (S.fill === 'shake') c.tx = {type:pro ? 'shake' : 'flash', d:xd(.24)}; else c.tx = {type:pro ? 'zoomx' : 'flash', d:xd(.3)}; } else delete c.tx; }
+      else if (S.trans === 'soft') { if (s.sect || (s.lvl === 0 && i % 3 === 0)) c.tx = {type:'cross', d:xd(.6)}; else delete c.tx; }
+      else if (S.trans === 'dark') { if (s.sect || s.drop) c.tx = {type:'dipblack', d:xd(.7)}; else if (i % 3 === 0) c.tx = {type:pro ? 'blurx' : 'cross', d:xd(.5)}; else delete c.tx; }
     }
   });
   // even out light and color between shots, like a quick shot match
@@ -1910,7 +1969,7 @@ async function autoEdit(o, onP) {
   }
   // sound design on the cuts that matter
   if (o.sfx !== false && S.sfx) { try {
-    const fills = clips.filter(({c}) => c.tin && ['zoomblur', 'whipL', 'whipR', 'glitch', 'shake', 'blur', 'dark'].includes(c.tin.type)).map(({c}) => c.start);
+    const fills = clips.filter(({c}) => (c.tin && ['zoomblur', 'whipL', 'whipR', 'glitch', 'shake', 'blur', 'dark'].includes(c.tin.type)) || (c.tx && xtDef(c.tx.type))).map(({c}) => c.start);
     if (S.sfx === 'full') { for (const d of drops.slice(0, 3)) { await addSfx('impact', d, .75); if (d > 2.3) await addSfx('riser', d, .35); } for (const t of fills.slice(0, 8)) await addSfx('whoosh', t, .45); }
     else if (S.sfx === 'soft') { for (const t of fills.slice(0, 6)) await addSfx('swish', t, .3); }
     else if (S.sfx === 'trailer') { for (const t of [...drops, ...fills].sort((a, b) => a - b).slice(0, 5)) await addSfx('impact', t, .6); if (drops[0] > 2.3) await addSfx('riser', drops[0], .3); }
@@ -1918,7 +1977,7 @@ async function autoEdit(o, onP) {
   P.tracks.forEach(t => { if (!before.has(t.id)) t.autoT = 1; }); P.autoStyle = style;
   onP && onP(.9, 'Checking the result…');
   let report = null; if (o.polish !== false) { try { report = await polishEdit({quick:true}); } catch (e) {} }
-  onP && onP(1, 'Done'); commit(); seek(0);
+  coreSafe(); onP && onP(1, 'Done'); commit(); seek(0);
   const uniq = new Set(clips.map(x => x.c.media + ':' + Math.round(x.c.in))).size;
   return {style:S.n, length:num(total), clips:clips.length, unique_shots:uniq, energy:slots.map(s => s.drop ? 'D' : s.lvl).join(''), bpm:lastBpm, song_from:num(sIn), drops, reframed, intensity:k, checks:report ? report.summary : null};
 }
@@ -2053,7 +2112,7 @@ async function polishEdit(o) {
   const lens = mc.map(clen), avg = lens.reduce((a, b) => a + b, 0) / lens.length, longest = Math.max(...lens), uniq = new Set(mc.map(c => c.media + ':' + Math.round(c.in))).size;
   if (longest > 6 && avg < 3) issues.push('One shot holds ' + longest.toFixed(1) + ' s, much longer than the rest');
   const summary = `${mc.length} shots (${uniq} different moments), ${avg.toFixed(2)} s average, ${beats.length ? Math.round(onBeat / Math.max(1, cuts.length) * 100) + '% of cuts on the beat' : 'no beat markers'}, highlights ${worst(fr) > .22 ? 'too hot' : 'safe'}${fixed.length ? ', ' + fixed.length + ' fixes' : ''}.`;
-  if (fix && !o.quick) commit(); seek(T); requestDraw();
+  if (fix && !o.quick) { coreSafe(); commit(); } seek(T); requestDraw();
   return {summary, issues, fixed, frames:fr.map(f => ({t:f.t, white:f.clip, black:f.crush, light:f.mean}))};
 }
 // frames of the finished edit for the AI to look at
@@ -2197,11 +2256,14 @@ WHERE THINGS ARE IN DETRIM
 - Auto edit (AI tab): styles Casual, Velocity, Hype, Anime AMV, Phonk, Sad, Luxury, Cinematic, Chill, Vlog; intensity slider; pace; hook title; Make it, Another version, Check and fix. It finds shots, cuts on beats, reframes for 9:16, adds accents, grade, title and sound effects.
 - Export: MP4 H.264/HEVC/AV1, WebM, WAV, M4A; 720p to 4K free (8K, 120 fps, HEVC, AV1, Master quality on Ultra); range In to Out; loudness -14 LUFS default.
 - Music studio: patterns, piano roll, mixer, sends songs to the Video studio.
+- Pro compositing (Photo or Video tab of a clip, Pro): Track matte shows the clip only inside the layer on the track above (video inside text: put a bold text on the track above, set Track matte to Shape of the layer above); Motion blur smears fast moves and keyframes like a real camera (Shutter angle 180 is natural).
+- Preview quality (under the preview): Auto is sharp on any screen and fullscreen; Full renders the project size, up to 4K.
 - Plans: Core free, Pro 6.99 euro a month (Pro effects and transitions, all lessons), Ultra 12.99 (8K, 120 fps, sell on Bottega).
 
 EFFECTS (name [id])
 ${fx}
-Transitions: ${D.TRANS.map(t => t.n + ' [' + t.id + ']').join(', ')}
+Transitions between clips (Transitions tab, click a card with the later clip selected, or drop it on a cut; the badge on the cut opens its settings; the clip before keeps playing while the next comes in): ${D.XTRANS.map(t => t.n + (t.pro ? ' (Pro)' : '')).join(', ')}
+Intro and outro animations for one clip (Transitions tab, lower section, or the clip's Animation tab): ${D.TRANS.filter(t => t.id !== 'none').map(t => t.n).join(', ')}
 Filters: ${D.LOOKS.map(l => l.n || l.id).join(', ')}
 Guided lessons: ${tuts}
 
@@ -2313,5 +2375,5 @@ async function aiSend(text) {
 
 DT.tplThumbs = tplThumbs;
 setTimeout(() => tplThumbs(), 50); setTimeout(() => tplThumbs(true), 1800);
-DT.ed = {save:() => P ? saveProject() : null, open, fromTemplate, openAI, addAudioBlob, newProject:asp => open(null, true, asp), importNow:() => $('#mediaIn').click(), stop:() => { if (P) stopPlay(); }, proj:() => P, sel:() => sel ? find(sel) : null, libTab:() => libTab, itab:() => itab, time:() => T, isPlaying:() => playing, deselect:() => { sel = null; msel.clear(); renderTimeline(); renderInsp(); }, setLib:k => { libTab = k; renderLib(); }, addMedia:(blob, name, kind) => registerMedia(blob, name, kind, null, true), media:() => media, auto:(o) => autoEdit(o), polish:(o) => polishEdit(o), sheet:() => editSheet(), refreshLib:() => { if (P) { renderLib(); renderInsp(); requestDraw(); } }};
+DT.ed = {save:() => P ? saveProject() : null, open, fromTemplate, openAI, addAudioBlob, newProject:asp => open(null, true, asp), importNow:() => $('#mediaIn').click(), stop:() => { if (P) stopPlay(); }, proj:() => P, sel:() => sel ? find(sel) : null, libTab:() => libTab, itab:() => itab, time:() => T, isPlaying:() => playing, deselect:() => { sel = null; msel.clear(); renderTimeline(); renderInsp(); }, setLib:k => { libTab = k; renderLib(); }, addMedia:(blob, name, kind) => registerMedia(blob, name, kind, null, true), media:() => media, auto:(o) => autoEdit(o), polish:(o) => polishEdit(o), sheet:() => editSheet(), refreshLib:() => { if (P) { renderLib(); renderInsp(); requestDraw(); } }, seek:t => seek(t), commit:() => commit(), useCard:(k, v, w, tg) => useCard(k, v, w, tg)};
 })();

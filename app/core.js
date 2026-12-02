@@ -25,7 +25,7 @@ const st = {
   owned: Array.isArray(saved.owned) ? saved.owned : [],
   buddies: Array.isArray(saved.buddies) ? saved.buddies : [{id:'b1', kind:'snip', x:.8, y:.62, w:120}],
   ver: typeof saved.ver === 'string' ? saved.ver : '', done: saved.done || {}, tut: saved.tut && typeof saved.tut === 'object' ? saved.tut : {},
-  prefs: Object.assign({q:960, asp:'1080x1920', snap:true}, saved.prefs || {}),
+  prefs: Object.assign({q:0, asp:'1080x1920', snap:true}, saved.prefs || {}, saved.prefs && saved.prefs.q === 960 && !saved.prefs.q2 ? {q:0, q2:1} : {}),
   seen: Array.isArray(saved.seen) ? saved.seen : null,
   favs: Array.isArray(saved.favs) ? saved.favs : [],
   recent: Array.isArray(saved.recent) ? saved.recent : [],

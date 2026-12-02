@@ -962,3 +962,9 @@ button.av{border:0;cursor:pointer;padding:0}
 #updbar .ib{position:absolute;right:6px;top:6px;width:26px;height:26px}
 #updbar .prog{height:5px;border-radius:99px;background:var(--sf);overflow:hidden}#updbar .prog i{display:block;height:100%;background:linear-gradient(90deg,var(--p),var(--s))}
 .news.big{gap:14px;margin:6px 0 16px}.news.big b{font-size:14px}
+/* transitions between clips on the timeline */
+.trk .txb{position:absolute;top:50%;height:22px;margin-top:-11px;z-index:4;display:grid;place-items:center;padding:0;border-radius:6px;border:1px solid rgba(255,255,255,.85);background:linear-gradient(90deg,color-mix(in oklab,var(--s) 70%,#000),color-mix(in oklab,var(--p) 70%,#000));color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.trk .txb .i{width:13px;height:13px}
+.trk .txb.pro{border-color:var(--p)}
+.trk .txb:hover,.trk .txb:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.libpane h4.lh{margin:14px 2px 2px;font-size:12px;font-weight:700;color:var(--mu)}

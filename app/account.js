@@ -108,7 +108,7 @@ function me() {
 const FEATS = {
   core:['Full editor, Graph Editor, Auto edit', '4K, 60 fps, Max quality export', 'No watermark', 'Free plugins and lessons', 'Buy on Bottega'],
   pro:['Every Pro effect and transition', 'Auto edit at full intensity, every style', 'Velocity graph and beat ramps', 'Every Accademia lesson'],
-  ultra:['Everything in Pro', '8K and 120 fps export', 'HEVC, AV1 and Master quality', 'Sell on Bottega, keep 80%', 'Monthly Bottega boosts']
+  ultra:['Everything in Pro', '8K and 120 fps export', 'HEVC, AV1 and Master quality', 'Sell your presets on Bottega', 'Monthly Bottega boosts']
 };
 function plans() {
   const cur = st.plan, sub = prof && prof.plan !== 'core';
@@ -156,13 +156,13 @@ async function loadItems(force) {
 async function shop() {
   const tabs = $('#btabs'); if (tabs && !tabs.dataset.live) { tabs.dataset.live = '1'; tabs.innerHTML = TABS.map(c => `<button data-c="${c}" aria-pressed="${c === tab}">${c}</button>`).join('');
     tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopImmediatePropagation(); tab = b.dataset.c; $$('#btabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); shop(); }, true); }
-  const note = $('#v-bottega .note'); if (note) note.textContent = 'Sellers keep 80% of each sale. Payments go through Stripe. Report an item at alessiomogildo@gmail.com.';
+  const note = $('#v-bottega .note'); if (note) note.textContent = 'Payments go through Stripe. Report an item at playtrue.support@gmail.com.';
   $('#shop').innerHTML = '<p class="empty">Loading Bottega…</p>';
   const list = await loadItems(), q = ($('#q').value || '').trim().toLowerCase(), now = Date.now();
   const show = list.filter(i => (tab === 'All' || KINDS[i.kind] === tab) && (!q || (i.title + ' ' + (i.description || '') + ' ' + ((i.seller && i.seller.display_name) || '')).toLowerCase().includes(q)))
     .sort((a, b) => (+(b.boosted_until && new Date(b.boosted_until) > now) - +(a.boosted_until && new Date(a.boosted_until) > now)) || 0);
   $('#shop').innerHTML = show.map(i => `<button class="item" data-bitem="${i.id}"><span class="thumb"${i.preview_path ? ` style="background:center/cover url('${prev(i.preview_path)}')"` : ''}>${i.boosted_until && new Date(i.boosted_until) > now ? '<span class="tag spon">Sponsored</span>' : ''}</span><b>${esc(i.title)}</b><span class="meta"><span class="k">${esc((i.seller && i.seller.display_name) || 'Creator')}, ${esc(KINDS[i.kind] || '')}</span><span class="price">${esc(money(i.price_cents, i.currency))}</span></span></button>`).join('')
-    || `<div class="empty"><p>${list.length ? 'Nothing in this category yet.' : 'Bottega is open and waiting for its first creators.'}</p><p class="k">Ultra members sell presets, looks, sound packs and plugins they made, and keep 80% of each sale.</p></div>`;
+    || `<div class="empty"><p>${list.length ? 'Nothing in this category yet.' : 'Bottega is open and waiting for its first creators.'}</p><p class="k">Ultra members sell presets, looks, sound packs and plugins they made.</p></div>`;
   trend();
 }
 async function trend() {
@@ -191,7 +191,7 @@ async function sell() {
   if (!user) { signIn('Sign in to sell on Bottega.'); return; }
   if (!prof || prof.plan !== 'ultra') { DT.toast('Selling on Bottega comes with an Ultra subscription.'); plans(); return; }
   if (!prof.payouts_enabled) {
-    DT.openDlg(`<h2>Set up payouts</h2><p class="lede">Bottega pays sellers through Stripe. Add your details and bank account once, then you can publish. You keep 80% of each sale; DeTrim keeps 20%, and Stripe's card fee comes out of that.</p><div class="row"><button class="btn" data-close>Later</button><button class="btn pri" id="sOn">Set up with Stripe</button></div><p class="note">Stripe opens in your browser. When you are done, come back here.</p>`, true);
+    DT.openDlg(`<h2>Set up payouts</h2><p class="lede">Bottega pays sellers through Stripe. Add your details and bank account once, then you can publish. Each sale has a 20% platform fee, which includes payment processing; the rest is paid out to you.</p><div class="row"><button class="btn" data-close>Later</button><button class="btn pri" id="sOn">Set up with Stripe</button></div><p class="note">Stripe opens in your browser. When you are done, come back here.</p>`, true);
     $('#sOn').onclick = () => { DT.closeDlg(); pay('connect-onboard', {}, 'payouts'); }; return; }
   DT.openDlg(`<div class="head"><div><h2>New listing</h2><p class="lede">Sell presets, looks, shakes and sounds you made yourself. Clips from films, anime or songs you do not own cannot be sold.</p></div><button class="btn sm" data-close>Close</button></div>
     <div class="field"><label for="lt">Title</label><input class="inp" id="lt" maxlength="80" placeholder="Neon shake pack"></div>
