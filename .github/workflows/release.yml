@@ -164,13 +164,15 @@ jobs:
           echo 'Linux AppImage: start OK'
 
   release:
-    # Windows and Linux must pass; the Mac files are added when a Mac machine was available and its test passed
+    # Windows and Linux must pass. The Mac files are added by release-mac when a Mac machine has built and tested them.
     if: always() && needs.test-windows.result == 'success' && needs.test-linux.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && needs.meta.outputs.fresh == 'true'))
-    needs: [meta, test-windows, test-macos, test-linux]
+    needs: [meta, test-windows, test-linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
-        with: { path: all, pattern: dist-*, merge-multiple: true }
+        with: { name: dist-Windows, path: all }
+      - uses: actions/download-artifact@v4
+        with: { name: dist-Linux, path: all }
       - run: ls -la all
       - uses: softprops/action-gh-release@v2
         with:
@@ -185,3 +187,16 @@ jobs:
             DeTrim installed from here updates itself. Website: https://detrim.vercel.app
           files: all/*
           make_latest: true
+
+  release-mac:
+    if: always() && needs.release.result == 'success' && needs.test-macos.result == 'success'
+    needs: [meta, release, test-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist-macOS, path: mac }
+      - run: ls -la mac
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.meta.outputs.version }}
+          files: mac/*
