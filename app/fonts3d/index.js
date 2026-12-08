@@ -1,0 +1,1 @@
+window.DT_FONTS3D_LIST=[["Montserrat", "montserrat"], ["Anton", "anton"], ["Bebas Neue", "bebas-neue"], ["Bungee", "bungee"], ["Poppins", "poppins"], ["Playfair Display", "playfair-display"], ["Orbitron", "orbitron"], ["Pacifico", "pacifico"], ["Luckiest Guy", "luckiest-guy"], ["Russo One", "russo-one"], ["Cinzel", "cinzel"], ["Righteous", "righteous"]];
