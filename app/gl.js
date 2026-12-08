@@ -66,7 +66,27 @@ float userMask(vec2 cu){
   vec2 hs = u_mr.zw*.5; hs.x *= u_res.x/u_res.y; float f = max(u_mk.y, .001), m;
   if (u_mk.x < 1.5) { vec2 d = abs(p)-hs; float sd = length(max(d,0.))+min(max(d.x,d.y),0.); m = 1.-smoothstep(-f, f, sd); }
   else if (u_mk.x < 2.5) { float sd = length(p/max(hs,vec2(1e-4)))-1.; m = 1.-smoothstep(-f*3., f*3., sd); }
-  else { m = 1.-smoothstep(-f, f, p.y); }
+  else if (u_mk.x < 3.5) { m = 1.-smoothstep(-f, f, p.y); }
+  else if (u_mk.x < 11.5) {
+    vec2 q = p/max(hs,vec2(1e-4)); float sd; if (u_mk.x < 5.5 || u_mk.x > 8.5) q = p/max(min(hs.x, hs.y), 1e-4);
+    if (u_mk.x < 4.5) { // star
+      const vec2 k1 = vec2(0.809016994375, -0.587785252292), k2 = vec2(-k1.x, k1.y); vec2 s = vec2(abs(q.x), -q.y);
+      s -= 2.*max(dot(k1, s), 0.)*k1; s -= 2.*max(dot(k2, s), 0.)*k2; s.x = abs(s.x); s.y -= 1.;
+      vec2 ba = .45*vec2(-k1.y, k1.x) - vec2(0, 1); float h = clamp(dot(s, ba)/dot(ba, ba), 0., .45);
+      sd = length(s - ba*h)*sign(s.y*ba.x - s.x*ba.y);
+    } else if (u_mk.x < 5.5) { // heart
+      vec2 s = vec2(abs(q.x), .62 - q.y*.95)*.82;
+      if (s.y + s.x > 1.) sd = sqrt(dot(s - vec2(.25, .75), s - vec2(.25, .75))) - .3535;
+      else sd = sqrt(min(dot(s - vec2(0, 1), s - vec2(0, 1)), dot(s - .5*max(s.x + s.y, 0.), s - .5*max(s.x + s.y, 0.))))*sign(s.x - s.y);
+    } else if (u_mk.x < 6.5) { sd = (abs(q.x) + abs(q.y) - 1.)*.7071; } // diamond
+    else if (u_mk.x < 7.5) { float r = clamp(u_mk.w, 0., 1.)*min(hs.x, hs.y); vec2 d = abs(p) - hs + r; sd = (length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r)/max(min(hs.x, hs.y), 1e-4); } // rounded rectangle
+    else if (u_mk.x < 8.5) { sd = abs(q.y) - 1.; } // mirror band
+    else if (u_mk.x < 9.5) { const vec3 k = vec3(-0.866025404, 0.5, 0.577350269); vec2 s = abs(q); s -= 2.*min(dot(k.xy, s), 0.)*k.xy; s -= vec2(clamp(s.x, -k.z, k.z), 1.); sd = length(s)*sign(s.y); } // hexagon
+    else if (u_mk.x < 10.5) { const float k = sqrt(3.); vec2 s = vec2(abs(q.x) - 1., -q.y + 1./k); if (s.x + k*s.y > 0.) s = vec2(s.x - k*s.y, -k*s.x - s.y)/2.; s.x -= clamp(s.x, -2., 0.); sd = -length(s)*sign(s.y); } // triangle
+    else { sd = length(q) - 1.; float a2 = atan(q.y, q.x); sd += .12*sin(a2*8.); } // flower
+    m = 1.-smoothstep(-f*3., f*3., sd);
+  }
+  else { m = 1.-smoothstep(-f*4., f*4., p.y + (hs.y - .5)); } // linear fade
   return u_mk.z > .5 ? 1.-m : m;
 }
 `;
@@ -649,7 +669,47 @@ sparkle:`void main(){ vec4 s = T(v); vec3 c = unp(s); vec2 uv = v*u_res/max(p_si
 bokeh:`void main(){ vec4 s = T(v); vec3 c = unp(s); vec3 acc = vec3(0.); float sz = p_size/u_res.y; for (int i = 0; i < 24; i++){ float fi = float(i); vec2 p = vec2(h11(fi*1.3), h11(fi*2.7)); p += vec2(sin(u_time*p_speed+fi), cos(u_time*p_speed*.8+fi*1.7))*.08; p = fract(p);
   float r = sz*(.4+h11(fi*5.1)*.8); float d = length((v-p)*asp()); float b = smoothstep(r, r*.85, d)*(.55+.45*smoothstep(r*.6, r, d)); acc += mix(c_color, c_color2, h11(fi*9.1))*b*(.3+.4*h11(fi*3.3)); }
   acc *= p_amount; c = 1.-(1.-c)*(1.-acc); o = pre(c, max(s.a, clamp(lum(acc),0.,1.))); }`,
-fill:`void main(){ vec4 s = T(v); vec3 c = unp(s); vec3 r = blendMode(c, c_color, p_blend); o = pre(mix(c, r, p_amount), max(s.a, p_amount*step(p_blend, .5))); }`
+fill:`void main(){ vec4 s = T(v); vec3 c = unp(s); vec3 r = blendMode(c, c_color, p_blend); o = pre(mix(c, r, p_amount), max(s.a, p_amount*step(p_blend, .5))); }`,
+stainedglass:`void main(){ vec2 a = asp(); vec2 g = v*a*p_size; vec2 i = floor(g), f = fract(g); float d1 = 9., d2 = 9.; vec2 best = vec2(0.);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++){ vec2 nb = vec2(float(x), float(y)); vec2 pt = i+nb+h22(i+nb); vec2 r = pt-g; float d = dot(r, r); if (d < d1){ d2 = d1; d1 = d; best = pt; } else if (d < d2) d2 = d; }
+  vec4 s = T(v); vec3 c = unp(s); vec3 cc = unp(T(clamp(best/(a*p_size), 0., 1.))); cc = mix(cc, clamp(cc*1.3+.04, 0., 1.), .6);
+  float edge = smoothstep(0., .02+p_line*.1, sqrt(d2)-sqrt(d1)); vec3 r = mix(vec3(.04), cc*(.85+.3*h21(best)), edge);
+  o = pre(mix(c, r, p_amount), s.a); }`,
+crystal:`void main(){ vec2 a = asp(); vec2 g = v*a*p_size; vec2 i = floor(g), f = fract(g); float d1 = 9.; vec2 best = vec2(0.);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++){ vec2 nb = vec2(float(x), float(y)); vec2 pt = i+nb+h22(i+nb); vec2 r = pt-g; float d = dot(r, r); if (d < d1){ d1 = d; best = pt; } }
+  vec2 off = (best-g)/(a*p_size); vec4 s = T(clamp(v+off*p_amount*.8, 0., 1.)); vec3 c = unp(s)*(1.+.18*p_amount*(h21(best)-.5)); o = pre(c, s.a); }`,
+cmyk:`float dotp(vec2 uv, float ang, int ch){ float sn = sin(ang), k = cos(ang); mat2 R = mat2(k, -sn, sn, k); vec2 p = R*uv; vec2 cell = floor(p)+.5; vec2 cuv = (transpose(R)*cell)*p_size/u_res;
+  vec3 cc = 1.-unp(T(clamp(cuv, 0., 1.))); float K = min(cc.r, min(cc.g, cc.b)); float val = ch == 3 ? K : (cc[ch]-K)/max(1.-K, 1e-3); float rr = sqrt(clamp(val, 0., 1.))*.56; return 1.-smoothstep(rr-.06, rr+.06, length(fract(p)-.5)); }
+void main(){ vec4 s = T(v); vec3 c = unp(s); vec2 uv = v*u_res/p_size; float C1 = dotp(uv, .26, 0), M = dotp(uv, 1.31, 1), Y = dotp(uv, 0., 2), K = dotp(uv, .79, 3);
+  vec3 r = vec3(.97, .96, .92)*(1.-vec3(C1, M, Y)*vec3(.95, .9, .85))*(1.-K*.88); o = pre(mix(c, r, p_amount), s.a); }`,
+risograph:`void main(){ vec4 s = T(v); vec2 sh = vec2(p_shift)*px()*6.; float l1 = lum(unp(T(v+sh))), l2 = lum(unp(T(v-sh))); float g = h21(floor(v*u_res/1.5))*.22;
+  float a1 = smoothstep(.62, .48, l1+g-.08), a2 = smoothstep(.36, .22, l2+g*.8); vec3 r = vec3(.96, .94, .88); r = mix(r, r*c_ink1, a1*.92); r = mix(r, r*c_ink2, a2*.92);
+  o = pre(mix(unp(s), r, p_amount), s.a); }`,
+paper:`void main(){ vec4 s = T(v); vec3 c = unp(s); vec2 q = v*u_res/2.; float n = fbm(q*.06)*.6+h21(floor(q))*.4; float fib = smoothstep(.93, 1., vn(vec2(q.x*.03, q.y*.5)));
+  vec3 pap = vec3(.98, .95, .89)*(.9+n*.14)-fib*.06; vec3 r = c*pap*1.06; o = pre(mix(c, r, p_amount), s.a); }`,
+inkwash:`void main(){ vec4 s = T(v); vec3 c = unp(s); vec2 e = px()*1.5; float gx = lum(unp(T(v+vec2(e.x, 0.))))-lum(unp(T(v-vec2(e.x, 0.)))), gy = lum(unp(T(v+vec2(0., e.y))))-lum(unp(T(v-vec2(0., e.y))));
+  float ed = clamp(length(vec2(gx, gy))*p_edges*6., 0., 1.); float w = floor(lum(c)*4.+fbm(v*u_res/110.)*.7)/4.; vec3 paper = vec3(.97, .95, .9); vec3 r = paper*(.3+.7*w)*(1.-ed*.88);
+  r = mix(r, r*c_tint*1.2, .35); o = pre(mix(c, r, p_amount), s.a); }`,
+contour:`void main(){ vec4 s = T(v); vec3 c = unp(s); float k = lum(c)*p_lines+u_time*p_speed; float f = fract(k); float w = fwidth(k)*1.2;
+  float line = 1.-smoothstep(0., w+.015, min(f, 1.-f)); vec3 r = mix(c*(1.-p_dark), c_color, line); o = pre(mix(c, r, p_amount), s.a); }`,
+raindrops:`void main(){ vec2 a = asp(); vec2 uv = v*a*p_size; vec2 off = vec2(0.); float tot = 0.;
+  for (int L = 0; L < 3; L++){ float fl = float(L); vec2 g = uv*(1.+fl*.6)+vec2(fl*3.1, u_time*p_speed*(.15+fl*.08)); vec2 i = floor(g), f = fract(g)-.5; vec2 r = h22(i+fl*13.)-.5; vec2 d = f-r*.55;
+    float rad = .08+.16*h21(i+3.1); float m = smoothstep(rad, rad*.55, length(d))*step(.35, h21(i+7.7)); off += d*m*.3/(1.+fl); tot += m*(1.-fl*.3); }
+  vec4 s = T(clamp(v-off/(a*p_size)*p_amount*.9, 0., 1.)); vec3 c = unp(s)*(1.+tot*.1*p_amount)+pow(clamp(tot,0.,1.),3.)*.08*p_amount; o = pre(c, s.a); }`,
+underwater:`void main(){ vec2 q = v; q.x += sin(v.y*18.+u_time*1.7)*.006*p_amount; q.y += cos(v.x*14.+u_time*1.3)*.006*p_amount; vec4 s = T(q); vec3 c = unp(s);
+  float ca = pow(abs(sin(fbm(v*asp()*5.+u_time*.25)*6.2832)), 10.)*.35; vec3 r = c*vec3(.5, .82, 1.)+vec3(0., .05, .1)+ca*vec3(.6, .95, 1.); o = pre(mix(c, r, p_amount), s.a); }`,
+dreamglow:`void main(){ vec4 s = T(v); vec3 c = unp(s); vec3 b = vec3(0.); for (int i = 0; i < 16; i++){ float an = float(i)*2.399; vec2 d = vec2(cos(an), sin(an))*sqrt(float(i+1)/16.)*p_radius*px()*40.; b += unp(T(v+d)); } b /= 16.;
+  vec3 r = 1.-(1.-c)*(1.-b*.65); r = mix(r, r*c_tint*1.15+.03, .3); o = pre(mix(c, r, p_amount), s.a); }`,
+pixelrain:`void main(){ float col = floor(v.x*u_res.x/p_size); float n = h11(col*1.7+floor(u_time*p_speed*.5)); float drip = pow(n, 4.)*p_amount*.4*fract(u_time*p_speed*.25+n);
+  vec4 s = T(clamp(vec2(v.x, v.y+drip), 0., 1.)); o = s; }`,
+jpeg:`void main(){ vec2 bs = p_size*px(); vec2 id = floor(v/bs); vec4 s = T(v); vec3 c = unp(s); vec3 avg = unp(T((id+.5)*bs)); float n = h21(id+floor(u_time*p_speed));
+  vec3 q = floor(mix(c, avg, .55+.45*n)*p_levels+.5)/p_levels; vec3 r = mix(c, q, step(1.-p_amount, n*.85+.15)); o = pre(r, s.a); }`,
+aura:`void main(){ vec4 s = T(v); float a = 0.; for (int i = 0; i < 24; i++){ float an = float(i)*.2618; for (int j = 1; j <= 3; j++){ vec2 d = vec2(cos(an), sin(an))*p_size*px()*float(j)/3.; a = max(a, T(v+d).a*(1.-float(j-1)*.28)); } }
+  float pulse = 1.+.3*sin(u_time*p_speed*6.2832); float ga = clamp(a*p_amount*pulse, 0., 1.)*(1.-s.a); o = s+vec4(c_color*ga, ga); }`,
+sticker:`void main(){ vec4 s = T(v); float a = 0., sa = 0.; vec2 sh = vec2(.5, -.8)*p_shadow*px(); for (int i = 0; i < 32; i++){ float an = float(i)*.19635; vec2 d = vec2(cos(an), sin(an))*p_size*px(); a = max(a, max(T(v+d).a, T(v+d*.5).a)); sa = max(sa, T(v-sh+d).a); }
+  vec4 border = vec4(c_color, 1.)*a*p_amount; vec4 r = s+border*(1.-s.a); float sd = sa*.45*p_amount*(1.-r.a); o = r+vec4(0., 0., 0., sd); }`,
+plasma:`void main(){ vec4 s = T(v); vec3 c = unp(s); vec2 p = v*asp()*p_scale; float t = u_time*p_speed; float k = sin(p.x+t)+sin(p.y*1.3+t*1.1)+sin((p.x+p.y)*.7+t*.7)+sin(length(p-vec2(2., 1.5))*1.5-t*1.3);
+  vec3 r = .5+.5*cos(k*1.6+vec3(0., 2., 4.)+radians(p_hue)); vec3 b = blendMode(c, r, p_blend); o = pre(mix(c, b, p_amount), max(s.a, p_amount*step(p_blend, .5))); }`
 };
 
 /* ---------- engine ---------- */
@@ -726,7 +786,7 @@ DT.makeGL = function (canvas) {
   }
   function setMask(u, M) {
     if (!u.u_mk) return; const m = M || {type:0};
-    gl.uniform4f(u.u_mk, m.type || 0, m.feather ?? .02, m.inv ? 1 : 0, 0); gl.uniform4f(u.u_mr, m.cx ?? .5, m.cy ?? .5, m.w ?? .5, m.h ?? .5); gl.uniform1f(u.u_mrot, m.rot || 0);
+    const ty = m.type === 13 ? 0 : (m.type || 0); gl.uniform4f(u.u_mk, ty, m.feather ?? .02, m.inv ? 1 : 0, m.round ?? .3); gl.uniform4f(u.u_mr, m.cx ?? .5, m.cy ?? .5, m.w ?? .5, m.h ?? .5); gl.uniform1f(u.u_mrot, m.rot || 0);
   }
   const GRADE0 = {cc:new Float32Array([1,1,1,0,0,0,0,0,0,0]), lk:new Float32Array([1,1,1,0,0,0,0]), lkm:0, lka:0, lkc:new Float32Array([1,1,1])};
   /* L: {quad: 4 corners [x,y,w] clip space, crop:[l,r,t,b], size:[w,h] px, radius, bw, bc, op, grade, ov:[r,g,b,a], tm:[type,p,param], mask} */
@@ -743,7 +803,7 @@ DT.makeGL = function (canvas) {
     gl.uniform4f(u.u_crop, L.crop[0], L.crop[1], L.crop[2], L.crop[3]);
     gl.uniform2f(u.u_size, L.size[0], L.size[1]); gl.uniform1f(u.u_rad, L.radius || 0); gl.uniform1f(u.u_bw, L.bw || 0);
     gl.uniform3fv(u.u_bc, L.bc || [1,1,1]); gl.uniform1f(u.u_op, L.op ?? 1); gl.uniform4fv(u.u_ov, L.ov || [0,0,0,0]);
-    gl.uniform4fv(u.u_tm, L.tm || [0,0,0,0]); gl.uniform1f(u.u_grade, L.grade ? 1 : 0); setGrade(u, L.grade || GRADE0); setMask(u, L.mask);
+    gl.uniform4f(u.u_tm, L.tm ? L.tm[0] : 0, L.tm ? L.tm[1] : 0, L.tm ? L.tm[2] || 0 : 0, 0); gl.uniform1f(u.u_grade, L.grade ? 1 : 0); setGrade(u, L.grade || GRADE0); setMask(u, L.mask);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   function blend(base, lay, out, mode, op) { pass('blend', BLEND_FS, base, out, u => { gl.uniform1f(u.u_mode, mode || 0); gl.uniform1f(u.u_op, op ?? 1); }, lay); }

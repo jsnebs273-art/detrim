@@ -4,15 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeTrim</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Space+Grotesk:wght@400..700&family=Archivo+Black&family=Bodoni+Moda:opsz,wght@6..96,400..800&family=Manrope:wght@400..800&family=Onest:wght@400..600&family=Outfit:wght@400..600&family=Syne:wght@500..800&family=Unbounded:wght@400..600&family=Anton&family=Bebas+Neue&family=Montserrat:wght@400..900&family=Playfair+Display:wght@400..900&family=Permanent+Marker&family=Pacifico&family=Orbitron:wght@400..900&family=Oswald:wght@400..700&family=Caveat:wght@400..700&family=Righteous&display=swap">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="fonts/ui.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<div id="splash" aria-hidden="true"><div class="spl"><svg viewBox="4 2.5 100 100" class="splmark"><path class="p1" d="M66.34 18.32A36 36 0 0 0 50 14H20V86H50A36 36 0 0 0 52.82 85.89L56.2 69.02A20 20 0 0 1 50 70H36V30H50A20 20 0 0 1 63.03 34.83Z"/><path class="p2" d="M66.34 18.32A36 36 0 0 1 52.82 85.89L56.2 69.02A20 20 0 0 0 63.03 34.83Z" transform="translate(2.5 5)"/></svg><div class="splword">DeTrim</div></div></div>
 <canvas id="bgcv" aria-hidden="true"></canvas>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="mark" viewBox="4 2.5 100 100"><path d="M66.34 18.32A36 36 0 0 0 50 14H20V86H50A36 36 0 0 0 52.82 85.89L56.2 69.02A20 20 0 0 1 50 70H36V30H50A20 20 0 0 1 63.03 34.83Z" style="fill:var(--p)"/><path d="M66.34 18.32A36 36 0 0 1 52.82 85.89L56.2 69.02A20 20 0 0 0 63.03 34.83Z" transform="translate(2.5 5)" style="fill:var(--s)"/></symbol>
+<symbol id="cube" viewBox="0 0 24 24"><path d="M12 2.8 20.5 7.5v9L12 21.2 3.5 16.5v-9z"/><path d="M3.5 7.5 12 12.2l8.5-4.7M12 12.2v9"/></symbol>
 <symbol id="home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
 <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
 <symbol id="plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
@@ -96,7 +97,7 @@
     <button data-go="home" aria-current="page"><svg class="i"><use href="#home"/></svg><span>Home</span></button>
     <button data-go="projects"><svg class="i"><use href="#folder"/></svg><span>Projects</span></button>
     <button data-go="plugins"><svg class="i"><use href="#plug"/></svg><span>Plugins</span></button>
-    <button data-go="bottega"><svg class="i"><use href="#bag"/></svg><span>Bottega</span></button>
+    <button data-go="bottega"><svg class="i"><use href="#bag"/></svg><span>Shop</span></button>
     <button data-go="accademia"><svg class="i"><use href="#cap"/></svg><span>Accademia</span></button>
     <hr>
     <button data-go="keys"><svg class="i"><use href="#spark"/></svg><span>AI</span></button>
@@ -126,7 +127,7 @@
           <div class="trk2"><span class="kl"></span><i class="kf" style="left:12%"></i><i class="kf" style="left:33%"></i><i class="kf" style="left:52%"></i><i class="kf" style="left:70%"></i></div>
           <div class="ph2" id="ph"></div>
         </div></div>
-        <div class="txt"><div><h2><svg class="i"><use href="#film"/></svg>Video studio</h2><p>Unlimited tracks, 212 GPU effects, Auto edit, Graph Editor, guided lessons and 4K export.</p></div><button class="btn pri" data-open-video>Open video</button></div>
+        <div class="txt"><div><h2><svg class="i"><use href="#film"/></svg>Video studio</h2><p>Unlimited tracks, 700+ effects, 350+ transitions, 100 filters, real 3D, Auto edit and 4K export.</p></div><button class="btn pri" data-open-video>Open video</button></div>
       </article>
       <article class="studio">
         <div class="pic"><div class="seq2" id="seq"></div></div>
@@ -148,7 +149,7 @@
     <div class="trio">
       <div class="panel"><h3>Your studio</h3><dl class="stats" id="stats"></dl></div>
       <div class="panel"><h3>What's new in 1.0</h3><ul class="news" id="whatsnew"></ul></div>
-      <div class="panel"><h3>Trending in Bottega<button class="lnk" data-go="bottega">Open</button></h3><div class="trend" id="trend"></div></div>
+      <div class="panel"><h3>Trending in the Shop<button class="lnk" data-go="bottega">Open</button></h3><div class="trend" id="trend"></div></div>
     </div>
     <p class="tip" id="tip"></p>
   </section>
@@ -166,7 +167,7 @@
       <div>
         <h2>Desktop buddies</h2>
         <p class="lede">Put a looping GIF on screen, like a dancing character from your own collection. It stays with you inside the studios, dances while your edit plays, and helps when you click it. Drag to move, pull the corner dot to resize.</p>
-        <div class="row"><button class="btn pri" id="imp"><svg class="i"><use href="#upload"/></svg>Import GIF</button><button class="btn" id="addsnip"><svg class="i"><use href="#scissors"/></svg>Add Snip</button><button class="btn" id="clr"><svg class="i"><use href="#trash"/></svg>Clear all</button></div>
+        <div class="row"><button class="btn pri" id="imp"><svg class="i"><use href="#upload"/></svg>Import GIF</button><button class="btn" id="clr"><svg class="i"><use href="#trash"/></svg>Clear all</button></div>
         <p class="k" id="bcount" style="margin-top:12px"></p>
       </div>
       <label class="stage" id="gifDrop" for="gif"><svg class="i"><use href="#upload"/></svg><b>Drop a GIF here</b><span class="k">GIF, WebP or PNG</span></label>
@@ -176,10 +177,10 @@
   </section>
 
   <section class="view" id="v-bottega">
-    <div class="head"><div><h1>Bottega</h1><p class="lede">Presets, shakes and sounds made by editors.</p></div><button class="btn pri" id="sell"></button></div>
+    <div class="head"><div><h1>Shop</h1><p class="lede">Presets, shakes and sounds made by editors.</p></div><button class="btn pri" id="sell"></button></div>
     <div class="tabs" id="btabs"></div>
     <div class="shop" id="shop"></div>
-    <p class="note">Sample listings to show how Bottega looks. Buying and selling happen in the DeTrim desktop app.</p>
+    <p class="note">Sample listings to show how the Shop looks. Buying and selling happen in the DeTrim desktop app.</p>
   </section>
 
   <section class="view" id="v-accademia">
@@ -233,6 +234,8 @@
     <div class="cols2">
       <div class="panel">
         <h3>Studio</h3>
+        <div class="field"><label for="prefLang">Interface language</label><select id="prefLang"><option value="auto">Automatic (system language)</option><option value="en">English</option><option value="it">Italiano</option></select></div>
+        <label class="tg"><span>Opening animations</span><input type="checkbox" class="switch" id="prefMotion"></label>
         <div class="field"><label for="prefQ">Default preview quality</label><select id="prefQ"><option value="0" selected>Auto: sharp on your screen</option><option value="480">Draft (fastest)</option><option value="960">Normal</option><option value="1440">High</option><option value="9999">Full: project size, up to 4K</option></select></div>
         <div class="field"><label for="prefAsp">New projects start as</label><select id="prefAsp"><option value="1080x1920">9:16 vertical</option><option value="1920x1080">16:9 widescreen</option><option value="1080x1080">1:1 square</option><option value="1080x1350">4:5 portrait</option></select></div>
         <label class="tg"><span>Snap to clips, playhead and beats</span><input type="checkbox" class="switch" id="prefSnap" checked></label>
@@ -275,7 +278,7 @@
         <div class="libpane" id="libpane"></div>
       </div>
     </aside>
-    <section class="stagearea">
+    <section class="stagearea"><div class="vsplit l" id="vsplitL" title="Drag to resize the library. Double-click resets." aria-hidden="true"></div><div class="vsplit r" id="vsplitR" title="Drag to resize the inspector. Double-click resets." aria-hidden="true"></div>
       <div class="canholder" id="canholder">
         <div class="canbox" id="canbox">
           <canvas id="cv" aria-label="Preview"></canvas>
@@ -301,7 +304,7 @@
     </section>
     <aside class="insp" id="insp"></aside>
   </div>
-  <div class="tlbar">
+  <div class="tlbar"><div class="hsplit" id="hsplit" title="Drag to resize the timeline. Double-click resets." aria-hidden="true"></div>
     <button class="tb" id="bSplit" title="Split at playhead (S)"><svg class="i"><use href="#scissors"/></svg><span>Split</span></button>
     <button class="tb" id="bDel" title="Delete (Delete). Shift+Delete closes the gap"><svg class="i"><use href="#trash"/></svg><span>Delete</span></button>
     <button class="tb" id="bDup" title="Duplicate (Ctrl+D)"><svg class="i"><use href="#copy"/></svg><span>Duplicate</span></button>
@@ -365,15 +368,21 @@
 <div id="buddies"></div>
 <div class="modal" id="modal"><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
-<input type="file" id="mediaIn" accept="video/*,audio/*,image/*" multiple hidden>
+<input type="file" id="mediaIn" accept="video/*,audio/*,image/*,.glb,.gltf,.fbx,.obj,.dae,.usdz,.3mf,.ply,.stl,.zip,.bin,.mtl" multiple hidden>
 <input type="file" id="jsonIn" accept=".json,application/json" hidden>
 <div id="elpool" aria-hidden="true"></div>
 
 <script src="data.js"></script>
+<script src="i18n.js"></script>
 <script src="core.js"></script>
 <script src="ai.js"></script>
 <script src="gl.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="fonts3d/index.js"></script>
+<script src="three3d.js"></script>
 <script src="render.js"></script>
+<script src="seg.js"></script>
+<script src="sfx.js"></script>
 <script src="vendor/mp4-muxer.js"></script>
 <script src="vendor/webm-muxer.js"></script>
 <script src="export.js"></script>

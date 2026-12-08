@@ -6,14 +6,14 @@ const desktop = !!window.detrimDesktop;
 st.ai = Object.assign({provider:'', keys:{}, models:{}, mcp:[]}, st.ai || {}); if (st.ai.provider === 'ollama') st.ai.provider = ''; delete st.ai.ollama;
 
 const PROV = [
-  {id:'claude', n:'Claude in DeTrim', d:'Uses your Claude account. No key to paste. Works in this web version.', web:true},
+  {id:'claude', n:'DeTrim AI', d:'Built in. No key to paste. Works in this web version.', web:true},
   {id:'gemini', n:'Google Gemini', d:'Free tier with Gemini Flash. Key from Google AI Studio, no card needed.', free:1, get:'https://aistudio.google.com/apikey', key:'AIza…', model:'gemini-2.5-flash', fmt:'openai', base:'https://generativelanguage.googleapis.com/v1beta/openai'},
   {id:'groq', n:'Groq', d:'Free tier and the fastest answers. No card needed.', free:1, get:'https://console.groq.com/keys', key:'gsk_…', model:'openai/gpt-oss-120b', fmt:'openai', base:'https://api.groq.com/openai/v1'},
   {id:'openrouter', n:'OpenRouter', d:'One key, many free models (the ones ending in :free).', free:1, get:'https://openrouter.ai/keys', key:'sk-or-…', model:'meta-llama/llama-3.3-70b-instruct:free', fmt:'openai', base:'https://openrouter.ai/api/v1'},
   {id:'mistral', n:'Mistral', d:'Free experiment plan for Mistral models.', free:1, get:'https://console.mistral.ai/api-keys', key:'Mistral key', model:'mistral-small-latest', fmt:'openai', base:'https://api.mistral.ai/v1'},
   {id:'cerebras', n:'Cerebras', d:'Free tier with a big daily limit.', free:1, get:'https://cloud.cerebras.ai', key:'csk-…', model:'gpt-oss-120b', fmt:'openai', base:'https://api.cerebras.ai/v1'},
   {id:'github', n:'GitHub Models', d:'Free with any GitHub account. Use a personal access token.', free:1, get:'https://github.com/settings/tokens', key:'github_pat_…', model:'openai/gpt-4.1-mini', fmt:'openai', base:'https://models.github.ai/inference'},
-  {id:'anthropic', n:'Anthropic API', d:'Your own Claude API key (paid).', get:'https://console.anthropic.com/settings/keys', key:'sk-ant-…', model:'claude-sonnet-5-5', fmt:'anthropic', base:'https://api.anthropic.com/v1'},
+  {id:'anthropic', n:'Anthropic API', d:'Your own Anthropic API key (paid).', get:'https://console.anthropic.com/settings/keys', key:'sk-ant-…', model:'claude-sonnet-5-5', fmt:'anthropic', base:'https://api.anthropic.com/v1'},
   {id:'openai', n:'OpenAI', d:'Your own OpenAI key (paid).', get:'https://platform.openai.com/api-keys', key:'sk-…', model:'gpt-5', fmt:'openai', base:'https://api.openai.com/v1'}
 ];
 let sampleFn;
@@ -63,7 +63,7 @@ async function mcpTools() {
 }
 
 /* ---------- the tool-calling loop ---------- */
-const errCopy = {not_granted:'Claude was not allowed for this page. Allow it when asked, or pick another AI in Settings.', sampling_disabled:'Claude is not available on this account.', rate_limited:'Claude is busy or you hit your usage limit. Try again in a bit.', session_expired:'Sign in to Claude again, then retry.', tools_unavailable:'This view cannot let Claude use editing tools.', refused:'Claude declined that request. Try asking differently.', prompt_too_large:'The project is too big to send in one go. Try a smaller request.'};
+const errCopy = {not_granted:'The built-in AI was not allowed for this page. Allow it when asked, or pick another AI in Settings.', sampling_disabled:'The built-in AI is not available on this account.', rate_limited:'The AI is busy or you hit your usage limit. Try again in a bit.', session_expired:'Sign in again, then retry.', tools_unavailable:'This view cannot let the AI use editing tools.', refused:'The AI declined that request. Try asking differently.', prompt_too_large:'The project is too big to send in one go. Try a smaller request.'};
 const b64 = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
 async function run({system, turns, tools, images, onText, onTool, signal}) {
   await sampleReady;
@@ -80,7 +80,7 @@ async function run({system, turns, tools, images, onText, onTool, signal}) {
       if (images && images.length && lim && lim.images) o.images = images.slice(0, lim.images.maxCount);
       const r = await sampleFn(input, o);
       return r.text;
-    } catch (e) { if (e && e.code) { const m = errCopy[e.code] || (e.code === 'cancelled' ? 'Stopped.' : 'Claude could not finish: ' + (e.message || e.code)); const err = new Error(m); err.code = e.code; err.partial = e.text; throw err; } throw e; }
+    } catch (e) { if (e && e.code) { const m = errCopy[e.code] || (e.code === 'cancelled' ? 'Stopped.' : 'The AI could not finish: ' + (e.message || e.code)); const err = new Error(m); err.code = e.code; err.partial = e.text; throw err; } throw e; }
   }
   const model = modelOf(p), key = st.ai.keys[p.id] || '';
   let text = '';
@@ -122,11 +122,11 @@ function render() {
   el.innerHTML = `<p class="note">The DeTrim assistant answers questions: how to do something in DeTrim, which effects make a style, how pros edit. Pick where its answers come from. The free ones only need a free key.</p>
     <div class="aiprov">${PROV.map(p => { const can = p.id === 'claude' ? !!sampleFn : desktop; const on = cur && cur.id === p.id;
     return `<div class="panel aip${on ? ' on' : ''}${can ? '' : ' off'}"><label class="aiph"><input type="radio" name="aiprov" value="${p.id}" ${on ? 'checked' : ''} ${can ? '' : 'disabled'}><span><b>${p.n}${p.free ? ' <span class="tag free">Free</span>' : ''}</b><small>${p.d}</small></span>${on ? '<span class="tag p">In use</span>' : ''}</label>
-      ${p.id === 'claude' ? (can ? '' : `<p class="k">${desktop ? 'Only in the web version on claude.ai. In the desktop app, pick a free model below.' : 'Not available in this view.'}</p>`)
+      ${p.id === 'claude' ? (can ? '' : `<p class="k">${desktop ? 'Only in the web version. In the desktop app, pick a free model below.' : 'Not available in this view.'}</p>`)
       : !desktop ? '<p class="k">Desktop app only: the web version cannot reach outside servers.</p>'
       : `<div class="aif"><input class="inp" type="password" data-aikey="${p.id}" value="${esc(st.ai.keys[p.id] || '')}" placeholder="${p.key}" autocomplete="off" aria-label="${p.n} key"><input class="inp" data-aimodel="${p.id}" value="${esc(st.ai.models[p.id] || '')}" placeholder="Model: ${p.model}" aria-label="${p.n} model"><a class="btn xs" href="${p.get}" target="_blank" rel="noopener">Get a ${p.free ? 'free ' : ''}key</a></div>`}
     </div>`; }).join('')}</div>
-    <p class="note">${desktop ? 'Keys are saved only on this PC.' : 'In this web version the assistant runs on Claude.'}</p>`;
+    <p class="note">${desktop ? 'Keys are saved only on this PC.' : 'In this web version the assistant is built in.'}</p>`;
 }
 function bind() {
   const el = $('#aiSettings'); if (!el) return;

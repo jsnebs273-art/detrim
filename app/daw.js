@@ -75,7 +75,26 @@ const SYNTHS = {
   bass:{n:'Bass', wave:'sawtooth', uni:1, det:0, cut:600, res:6, a:.005, d:.2, s:.6, r:.1, fenv:2, sub:.6, glide:0, drive:.4, gain:.5},
   b808:{n:'808 Glide', wave:'sine', uni:1, det:0, cut:9000, res:.7, a:.002, d:2.4, s:0, r:.25, fenv:0, sub:0, glide:.09, drive:2, gain:.7, penv:2.2},
   brass:{n:'Brass', wave:'sawtooth', uni:3, det:10, cut:900, res:2, a:.05, d:.4, s:.7, r:.25, fenv:2.5, sub:0, glide:0, drive:0, gain:.35},
-  chip:{n:'Chip arp', wave:'square', uni:1, det:0, cut:9000, res:1, a:.001, d:.1, s:.5, r:.05, fenv:0, sub:0, glide:0, drive:0, gain:.3}
+  chip:{n:'Chip arp', wave:'square', uni:1, det:0, cut:9000, res:1, a:.001, d:.1, s:.5, r:.05, fenv:0, sub:0, glide:0, drive:0, gain:.3},
+  reese:{n:'Reese bass', wave:'sawtooth', uni:4, det:22, cut:700, res:2, a:.01, d:.4, s:.9, r:.2, fenv:.6, sub:.5, glide:0, drive:.6, gain:.32},
+  acid:{n:'Acid 303', wave:'sawtooth', uni:1, det:0, cut:450, res:14, a:.002, d:.18, s:.25, r:.08, fenv:5, sub:0, glide:.06, drive:.5, gain:.4},
+  sub:{n:'Sub bass', wave:'sine', uni:1, det:0, cut:400, res:.7, a:.005, d:.5, s:.9, r:.15, fenv:0, sub:0, glide:.03, drive:.2, gain:.75},
+  wobble:{n:'Growl bass', wave:'sawtooth', uni:3, det:15, cut:350, res:9, a:.005, d:.12, s:.4, r:.1, fenv:6, sub:.4, glide:0, drive:1.2, gain:.3},
+  strings:{n:'Strings', wave:'sawtooth', uni:6, det:14, cut:2200, res:.8, a:.35, d:.8, s:.85, r:.9, fenv:.2, sub:0, glide:0, drive:0, gain:.22},
+  choir:{n:'Choir pad', wave:'triangle', uni:6, det:18, cut:1500, res:3, a:.5, d:1, s:.8, r:1.4, fenv:.3, sub:0, glide:0, drive:0, gain:.3},
+  organ:{n:'Organ', wave:'square', uni:2, det:1200, cut:3000, res:.7, a:.01, d:.1, s:1, r:.08, fenv:0, sub:.5, glide:0, drive:.2, gain:.25},
+  flute:{n:'Flute', wave:'sine', uni:1, det:0, cut:5000, res:1, a:.08, d:.3, s:.8, r:.2, fenv:0, sub:0, glide:.02, drive:.1, gain:.5},
+  kalimba:{n:'Kalimba', wave:'sine', uni:2, det:900, cut:8000, res:1, a:.001, d:.6, s:0, r:.5, fenv:0, sub:0, glide:0, drive:0, gain:.5},
+  marimba:{n:'Marimba', wave:'triangle', uni:1, det:0, cut:4000, res:1, a:.001, d:.35, s:0, r:.25, fenv:1, sub:.2, glide:0, drive:0, gain:.6},
+  hoover:{n:'Hoover', wave:'sawtooth', uni:7, det:45, cut:2400, res:3, a:.02, d:.3, s:.8, r:.3, fenv:1, sub:.3, glide:.12, drive:.6, gain:.2},
+  futurebass:{n:'Future chords', wave:'sawtooth', uni:7, det:28, cut:4200, res:1, a:.03, d:.5, s:.6, r:.35, fenv:1.5, sub:0, glide:0, drive:0, gain:.18},
+  trap:{n:'Trap lead', wave:'square', uni:3, det:12, cut:4800, res:2, a:.003, d:.25, s:.5, r:.2, fenv:1, sub:0, glide:.04, drive:.3, gain:.28},
+  hardsaw:{n:'Hardstyle lead', wave:'sawtooth', uni:7, det:30, cut:6000, res:2, a:.005, d:.3, s:.9, r:.2, fenv:.4, sub:0, glide:0, drive:1.5, gain:.18},
+  glass:{n:'Glass keys', wave:'sine', uni:2, det:1900, cut:9000, res:1, a:.002, d:1.2, s:.1, r:.9, fenv:0, sub:0, glide:0, drive:0, gain:.4},
+  ep:{n:'Electric piano', wave:'triangle', uni:2, det:6, cut:2600, res:1.5, a:.003, d:1.1, s:.25, r:.5, fenv:1.2, sub:.2, glide:0, drive:.15, gain:.5},
+  vox:{n:'Vocal chop', wave:'sawtooth', uni:2, det:5, cut:1100, res:12, a:.01, d:.2, s:.4, r:.12, fenv:2, sub:0, glide:.03, drive:0, gain:.35},
+  lofi:{n:'Lo-fi keys', wave:'triangle', uni:2, det:9, cut:1400, res:1, a:.008, d:.8, s:.3, r:.4, fenv:.4, sub:.2, glide:0, drive:.3, gain:.5},
+  stab:{n:'House stab', wave:'square', uni:4, det:18, cut:1800, res:4, a:.002, d:.16, s:0, r:.1, fenv:3, sub:0, glide:0, drive:.2, gain:.3}
 };
 function shaperCurve(k) { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * (1 + k * 4)) / Math.tanh(1 + k * 4); } return c; }
 function synthVoice(ctx, dest, P, when, note, vel, dur, from) {
@@ -109,8 +128,23 @@ const FXT = {
   delay:{n:'Delay', p:[['time','Time (beats)',.125,1,.375],['fb','Feedback',0,.92,.35],['mix','Mix',0,1,.3]]},
   reverb:{n:'Reverb', p:[['size','Size (s)',.2,6,2.2],['mix','Mix',0,1,.3]]},
   chorus:{n:'Chorus', p:[['rate','Rate',.05,5,.8],['depth','Depth',0,1,.5],['mix','Mix',0,1,.5]]},
-  limiter:{n:'Limiter', p:[['ceil','Ceiling',-12,0,-.8],['gain','Input gain',0,4,1.2]]}
+  limiter:{n:'Limiter', p:[['ceil','Ceiling',-12,0,-.8],['gain','Input gain',0,4,1.2]]},
+  pump:{n:'Sidechain pump', p:[['depth','Depth',0,1,.8],['rel','Release (beat)',.1,1,.55],['curve','Curve',.5,4,2]]},
+  phaser:{n:'Phaser', p:[['rate','Rate',.05,8,.5],['depth','Depth',0,1,.7],['fb','Feedback',0,.9,.5],['mix','Mix',0,1,.5]]},
+  flanger:{n:'Flanger', p:[['rate','Rate',.05,5,.25],['depth','Depth',0,1,.6],['fb','Feedback',0,.9,.6],['mix','Mix',0,1,.5]]},
+  tremolo:{n:'Tremolo', p:[['rate','Rate (per beat)',.25,8,2],['depth','Depth',0,1,.6]]},
+  autopan:{n:'Auto pan', p:[['rate','Rate (per beat)',.125,4,.5],['depth','Width',0,1,.8]]},
+  wide:{n:'Stereo widener', p:[['width','Width',0,1,.6]]},
+  gate:{n:'Trance gate', p:[['rate','Steps per beat',1,8,4],['depth','Depth',0,1,.9],['duty','Length',.1,.9,.5]]}
 };
+const beatS = () => 60 / (S ? S.bpm : 120);
+// a looping shape, one cycle long, that drives a gain or pan, kept in step with the song when it plays
+function shapeLoop(ctx, target, len, fn) {
+  let src = null;
+  const make = () => { const n = Math.max(32, Math.round(ctx.sampleRate * len())), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = fn(i / n); return b; };
+  const sync = t => { try { src && src.stop(); } catch (e) {} src = ctx.createBufferSource(); src.buffer = make(); src.loop = true; src.connect(target); const L = len(), now = ctx.currentTime; if (t >= now) src.start(t); else src.start(now, ((now - t) % L + L) % L); };
+  return {sync};
+}
 function impulse(ctx, secs) { const n = Math.floor(ctx.sampleRate * secs), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); } return b; }
 function makeFx(ctx, f) {
   const p = f.p, input = ctx.createGain(), output = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain();
@@ -126,6 +160,33 @@ function makeFx(ctx, f) {
     case 'reverb': { const cv = ctx.createConvolver(); let sz = 0; wire(p.mix, cv, cv); set = q => { if (Math.abs(sz - q.size) > .05) { cv.buffer = impulse(ctx, q.size); sz = q.size; } dry.gain.value = 1 - q.mix * .5; wet.gain.value = q.mix; }; break; }
     case 'chorus': { const d = ctx.createDelay(.1), lfo = ctx.createOscillator(), dg = ctx.createGain(); d.delayTime.value = .02; lfo.connect(dg); dg.connect(d.delayTime); lfo.start(); wire(p.mix, d, d); set = q => { lfo.frequency.value = q.rate; dg.gain.value = .008 * q.depth; dry.gain.value = 1 - q.mix * .5; wet.gain.value = q.mix; }; break; }
     case 'limiter': { const g = ctx.createGain(), c = ctx.createDynamicsCompressor(), o2 = ctx.createGain(); c.knee.value = 0; c.ratio.value = 20; c.attack.value = .002; c.release.value = .08; input.connect(g); g.connect(c); c.connect(o2); o2.connect(output); set = q => { g.gain.value = q.gain; c.threshold.value = q.ceil - 2; o2.gain.value = Math.pow(10, q.ceil / 20) / Math.pow(10, (q.ceil - 2) / 20) * .98; }; break; }
+    case 'pump': case 'tremolo': case 'gate': {
+      const vca = ctx.createGain(); vca.gain.value = 0; input.connect(vca); vca.connect(output); let q0 = p;
+      const shape = x => { const q = q0; if (f.type === 'pump') { const r = clamp(x / q.rel, 0, 1); return 1 - q.depth * (1 - Math.pow(r, 1 / q.curve)); } if (f.type === 'tremolo') { const ph = (x * q.rate) % 1; return 1 - q.depth * (.5 - .5 * Math.cos(ph * 2 * Math.PI)); } const ph = (x * q.rate) % 1; return ph < q.duty ? 1 : 1 - q.depth; };
+      const L = shapeLoop(ctx, vca.gain, beatS, shape); let last = ctx.currentTime;
+      set = q => { q0 = q; L.sync(last); }; L.sync(last);
+      return {input, output, set, sync:t => { last = t; L.sync(t); }};
+    }
+    case 'autopan': {
+      const pn = ctx.createStereoPanner(); pn.pan.value = 0; input.connect(pn); pn.connect(output); let q0 = p, last = ctx.currentTime;
+      const L = shapeLoop(ctx, pn.pan, () => beatS() / q0.rate, x => Math.sin(x * 2 * Math.PI) * q0.depth);
+      set = q => { q0 = q; L.sync(last); }; L.sync(last);
+      return {input, output, set, sync:t => { last = t; L.sync(t); }};
+    }
+    case 'phaser': {
+      const ap = [0, 1, 2, 3].map(() => { const b = ctx.createBiquadFilter(); b.type = 'allpass'; b.Q.value = .7; return b; }), fb = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      ap.reduce((a, b) => (a.connect(b), b)); ap[3].connect(fb); fb.connect(ap[0]); lfo.connect(lg); ap.forEach(b => { b.frequency.value = 900; lg.connect(b.frequency); }); lfo.start(); wire(p.mix, ap[0], ap[3]);
+      set = q => { lfo.frequency.value = q.rate; lg.gain.value = 800 * q.depth; fb.gain.value = q.fb; dry.gain.value = 1 - q.mix * .5; wet.gain.value = q.mix; }; break;
+    }
+    case 'flanger': {
+      const d = ctx.createDelay(.05), fb = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain(); d.delayTime.value = .004; d.connect(fb); fb.connect(d); lfo.connect(lg); lg.connect(d.delayTime); lfo.start(); wire(p.mix, d, d);
+      set = q => { lfo.frequency.value = q.rate; lg.gain.value = .003 * q.depth; fb.gain.value = q.fb; dry.gain.value = 1 - q.mix * .5; wet.gain.value = q.mix; }; break;
+    }
+    case 'wide': {
+      const sp = ctx.createChannelSplitter(2), mg = ctx.createChannelMerger(2), dl = ctx.createDelay(.05), side = ctx.createGain();
+      input.connect(dry); dry.connect(output); input.connect(sp); sp.connect(mg, 0, 0); sp.connect(dl, 1); dl.connect(mg, 0, 1); mg.connect(side); side.connect(output);
+      set = q => { dl.delayTime.value = .004 + q.width * .014; dry.gain.value = 1 - q.width * .5; side.gain.value = q.width * .6; }; break;
+    }
     default: input.connect(output);
   }
   set(p); return {input, output, set};
@@ -217,6 +278,7 @@ function loopLen() { return S.mode === 'pat' ? pat().len : songLen(); }
 async function play() {
   if (playing || !S) return; audio().resume(); await prepare(); if (!G) rebuild();
   playing = true; startStep = Math.floor(posStep) % loopLen(); nextStep = startStep; t0 = ac.currentTime + .06; prevVoice.clear();
+  G.ins.forEach(s2 => s2.fx.forEach(x => x && x.sync && x.sync(t0 - startStep * sd())));
   let first = true;
   const tick = () => { if (!playing) return; const D = sd(); while (t0 + (nextStep - startStep) * D + swOff(nextStep) < ac.currentTime + .14) { schedule(ac, G, nextStep, t0 + (nextStep - startStep) * D + swOff(nextStep), S.mode, true, first); first = false; nextStep++; } };
   tick(); timer = setInterval(tick, 25); setPlayUI(); raf = requestAnimationFrame(frame);
@@ -651,5 +713,5 @@ async function open() {
   if (!S) { let list = []; try { list = await DT.idb.all('songs'); } catch (e) {} list.sort((a, b) => (b.updated || 0) - (a.updated || 0)); S = list[0] || blankSong(); if (!list.length) dirty(); }
   audio(); rebuild(); renderAll();
 }
-DT.mu = {open, stop:() => stop()};
+DT.mu = {open, stop:() => stop(), song:() => S, render:(w, l) => renderAudio(w, l), fxTypes:() => Object.keys(FXT), fxDefaults, synths:() => Object.keys(SYNTHS)};
 })();

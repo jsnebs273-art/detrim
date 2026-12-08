@@ -109,6 +109,7 @@ const MC = document.createElement('canvas').getContext('2d');
 const loadingFonts = new Set(), loadedFonts = new Set();
 function wantFont(t, cb) {
   const key = t.weight + ' ' + t.font; if (loadedFonts.has(key) || !document.fonts) return;
+  if (!DT.textFontsReady && DT.loadTextFonts) { DT.loadTextFonts(); return; }
   if (document.fonts.check(`${t.weight} 20px "${t.font}"`)) { loadedFonts.add(key); return; }
   if (loadingFonts.has(key)) return; loadingFonts.add(key);
   document.fonts.load(`${t.weight} 40px "${t.font}"`).then(() => { loadedFonts.add(key); cb && cb(); }).catch(() => {});
@@ -139,49 +140,134 @@ function fitText(t, maxW) {
   const r = changed ? Object.assign({}, t, {s:out.join('\n'), upper:false, size}) : t;
   if (fitCache.size > 300) fitCache.clear(); fitCache.set(key, r); return r;
 }
+const PER_IN = ['type','rise','bounce','wave','drop','charpop','flipchar','slidechar','scatter','scramble','elastic','wordpop','zoomchar','cursor','cascade','blurchar'];
+const PER_OUT = ['fadechars','dropout','scatterout','typeback','riseout'];
+const PER_LOOP = ['wave','jitter','rainbow','floatchars','neonchars','scramblel'];
+const elasticOut = x => x === 0 || x === 1 ? x : Math.pow(2, -10 * x) * Math.sin((x * 10 - .75) * 2.0944) + 1;
+const SCR = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@$';
 function letterState(t, local, len) {
-  const a = t.anim;
-  if (a === 'type') return {mode:'type', n:Math.floor(local / .05)};
-  if (a === 'rise' || a === 'bounce') return {mode:a, t:local};
-  if (a === 'wave') return {mode:'wave', t:local};
-  return null;
+  const i = PER_IN.includes(t.anim) ? t.anim : null, o = PER_OUT.includes(t.animOut) ? t.animOut : null, l = PER_LOOP.includes(t.loop) ? t.loop : (t.anim === 'wave' ? 'wave' : null);
+  if (!i && !o && !l) return null;
+  return {i, o, l, t:local, len};
 }
+// per character state: alpha, offsets, scale, rotation, replacement character and colour
+function charFx(L, t, ci, total, wi, ch) {
+  const r = {a:1, dx:0, dy:0, sc:1, sy:1, rot:0, ch, col:null};
+  const S = t.size, tt = L.t, st = t.stagger ?? .035;
+  if (L.i) {
+    const p = m => clamp((tt - ci * st) / m, 0, 1);
+    switch (L.i) {
+      case 'type': r.a = ci < Math.floor(tt / .05) ? 1 : 0; break;
+      case 'cursor': r.a = ci < Math.floor(tt / .06) ? 1 : 0; break;
+      case 'rise': { const q = p(.4); r.a = clamp(q * 2, 0, 1); r.dy = (1 - easeOut(q)) * S * .7; break; }
+      case 'bounce': { const q = p(.4); r.a = clamp(q * 2, 0, 1); r.dy = (1 - backOut(q)) * S * .7; r.sc = .6 + .4 * backOut(q); break; }
+      case 'drop': { const q = p(.5); r.a = clamp(q * 3, 0, 1); r.dy = -(1 - elasticOut(q)) * S * 1.4; break; }
+      case 'charpop': { const q = p(.35); r.a = clamp(q * 3, 0, 1); r.sc = Math.max(.01, backOut(q)); break; }
+      case 'flipchar': { const q = p(.4); r.a = clamp(q * 2, 0, 1); r.sy = Math.max(.01, easeOut(q)); break; }
+      case 'slidechar': { const q = p(.4); r.a = q; r.dx = -(1 - easeOut(q)) * S * 1.2; break; }
+      case 'scatter': { const q = clamp((tt - h1(ci + 3) * .3) / .6, 0, 1), e = 1 - easeOut(q); r.a = clamp(q * 2, 0, 1); r.dx = (h1(ci * 7.1) - .5) * S * 6 * e; r.dy = (h1(ci * 3.3) - .5) * S * 5 * e; r.rot = (h1(ci) - .5) * 4 * e; r.sc = 1 + e; break; }
+      case 'scramble': { const done = tt > ci * .045 + .25; if (!done && ch.trim()) r.ch = SCR[Math.floor(h1(ci + Math.floor(tt * 24)) * SCR.length)]; r.a = tt > ci * .02 ? 1 : 0; break; }
+      case 'elastic': { const q = p(.7); r.a = clamp(q * 3, 0, 1); r.sc = Math.max(.01, elasticOut(q)); break; }
+      case 'wordpop': { const q = clamp((tt - wi * .12) / .3, 0, 1); r.a = clamp(q * 3, 0, 1); r.sc = Math.max(.01, backOut(q)); break; }
+      case 'zoomchar': { const q = p(.35); r.a = q; r.sc = 1 + (1 - easeOut(q)) * 3; break; }
+      case 'cascade': { const q = p(.45); r.a = q; r.dy = (1 - easeOut(q)) * S * .5; r.rot = (1 - easeOut(q)) * -.6; break; }
+      case 'blurchar': { const q = p(.5); r.a = easeOut(q); r.sc = 1 + (1 - q) * .3; r.dx = (1 - q) * S * .1 * (h1(ci) - .5); break; }
+    }
+  }
+  if (L.o) {
+    const rem = L.len - tt, d = .45 + total * .02;
+    if (rem < d) {
+      const q = m => clamp(((d - rem) - (total - 1 - ci) * .02) / m, 0, 1);
+      switch (L.o) {
+        case 'fadechars': r.a *= 1 - q(.3); break;
+        case 'dropout': { const k = q(.4); r.a *= 1 - k; r.dy += easeIn(k) * S * 1.5; r.rot += k * .8; break; }
+        case 'scatterout': { const k = clamp((d - rem) / .5, 0, 1), e = easeIn(k); r.a *= 1 - k; r.dx += (h1(ci * 7.1) - .5) * S * 6 * e; r.dy += (h1(ci * 3.3) - .5) * S * 5 * e; r.rot += (h1(ci) - .5) * 4 * e; break; }
+        case 'typeback': r.a *= ci < total - Math.floor((d - rem) / .03) ? 1 : 0; break;
+        case 'riseout': { const k = q(.35); r.a *= 1 - k; r.dy -= easeIn(k) * S * .8; break; }
+      }
+    }
+  }
+  if (L.l) switch (L.l) {
+    case 'wave': r.dy += Math.sin(tt * 6 + ci * .55) * S * .12; break;
+    case 'jitter': r.dx += (h1(ci + Math.floor(tt * 14)) - .5) * S * .06; r.dy += (h1(ci * 2.7 + Math.floor(tt * 14)) - .5) * S * .06; break;
+    case 'rainbow': r.col = `hsl(${(ci * 28 + tt * 160) % 360} 95% 62%)`; break;
+    case 'floatchars': r.dy += Math.sin(tt * 2.4 + ci * .9) * S * .08; r.rot += Math.sin(tt * 1.7 + ci) * .06; break;
+    case 'neonchars': r.a *= h1(ci * 5 + Math.floor(tt * 12)) > .08 ? 1 : .25; break;
+    case 'scramblel': if (ch.trim() && h1(ci + Math.floor(tt * 8)) > .9) r.ch = SCR[Math.floor(h1(ci + tt) * SCR.length)]; break;
+  }
+  return r;
+}
+// a gradient laid over the whole text block, at any angle; x0 and y0 move it into the current drawing space
+function blockGrad(g, spec, base, W, H, x0, y0) {
+  const cols = [base, spec.c2 || '#ff8fa3']; if (spec.c3) cols.push(spec.c3);
+  let gr;
+  if (spec.type === 'radial') { const r = Math.hypot(W, H) / 2 * (spec.spread || 1); gr = g.createRadialGradient(W / 2 - x0, H / 2 - y0, 0, W / 2 - x0, H / 2 - y0, Math.max(1, r)); }
+  else { const a = (spec.angle ?? 90) * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = (Math.abs(dx) * W + Math.abs(dy) * H) / 2 * (spec.spread || 1), cx = W / 2 + (spec.shift || 0) * W * dx, cy = H / 2 + (spec.shift || 0) * H * dy; gr = g.createLinearGradient(cx - dx * L - x0, cy - dy * L - y0, cx + dx * L - x0, cy + dy * L - y0); }
+  const mid = spec.mid ?? .5;
+  if (cols.length === 3) { gr.addColorStop(0, cols[0]); gr.addColorStop(clamp(mid, .01, .99), cols[1]); gr.addColorStop(1, cols[2]); }
+  else { gr.addColorStop(0, cols[0]); gr.addColorStop(1, cols[1]); }
+  return gr;
+}
+function rgbaHex(h, a) { const c = (h || '#000000').replace('#', ''); const v = c.length === 3 ? c.split('').map(x => parseInt(x + x, 16)) : [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16)); return `rgba(${v[0] || 0},${v[1] || 0},${v[2] || 0},${a})`; }
+function mixHex(a, b, k) { const p = h => { const c = (h || '#000').replace('#', ''); return c.length === 3 ? c.split('').map(x => parseInt(x + x, 16)) : [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16) || 0); }; const A = p(a), B = p(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * k)).join(',')})`; }
 function drawText(cv, t, scale, local, len) {
-  const M = measureText(t), pad = (t.sw || 0) + (t.glow || 0) * .8 + (t.shadow || 0) + t.size * .25, s = Math.min(scale, 4096 / (M.w + pad * 2), 4096 / (M.h + pad * 2));
+  const M = measureText(t), ex = t.extrude || 0, shD = t.shadow ? (t.shDist ?? t.shadow / 3) : 0;
+  const pad = (t.sw || 0) + (t.sw2 || 0) + (t.glow || 0) * .8 + (t.shadow || 0) + shD + ex + t.size * .25, s = Math.min(scale, 4096 / (M.w + pad * 2), 4096 / (M.h + pad * 2));
   const W = Math.ceil((M.w + pad * 2) * s), H = Math.ceil((M.h + pad * 2) * s);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(s, 0, 0, s, pad * s, pad * s);
-  if (t.bg) { g.save(); g.globalAlpha = t.bga ?? .8; g.fillStyle = t.bg; const r = t.size * .2; g.beginPath(); g.roundRect ? g.roundRect(0, 0, M.w, M.h, r) : g.rect(0, 0, M.w, M.h); g.fill(); g.restore(); }
+  if (t.bg) { g.save(); g.globalAlpha = t.bga ?? .8; g.fillStyle = t.bgGrad && t.bgGrad.on ? blockGrad(g, t.bgGrad, t.bg, M.w, M.h, 0, 0) : t.bg; const r = t.size * (t.bgr ?? .2); g.beginPath(); g.roundRect ? g.roundRect(0, 0, M.w, M.h, r) : g.rect(0, 0, M.w, M.h); g.fill(); g.restore(); }
   g.font = fontStr(t, t.size); g.textBaseline = 'middle'; g.lineJoin = 'round'; g.miterLimit = 2;
   const ls = t.ls || 0, lh = t.size * (t.lh || 1.1), L = letterState(t, local, len);
+  const shA = (t.shAngle ?? 90) * Math.PI / 180, exA = (t.exAngle ?? 45) * Math.PI / 180;
+  const grad = t.grad && t.grad.on, sgrad = t.strokeGrad && t.strokeGrad.on;
   let ci = 0; const total = M.lines.reduce((a, l) => a + [...l].length, 0);
+  const passes = [];
   M.lines.forEach((line, li) => {
     const chars = [...line], lw = g.measureText(line).width + ls * Math.max(0, chars.length - 1);
     let x = M.pad + (t.align === 'left' ? 0 : t.align === 'right' ? (M.w - M.pad * 2 - lw) : (M.w - M.pad * 2 - lw) / 2);
     const y = M.pad + lh * (li + .5);
-    const perChar = !!L || ls !== 0;
-    const draw = (str, px, py, alpha, sc) => {
-      g.save(); g.globalAlpha = alpha; g.translate(px, py); if (sc !== 1) g.scale(sc, sc);
-      if (t.shadow) { g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = t.shadow; g.shadowOffsetY = t.shadow / 3; }
-      if (t.glow) { g.shadowColor = t.glowColor || '#fff'; g.shadowBlur = t.glow; g.shadowOffsetY = 0; }
-      if (t.sw && !t.hollow) { g.strokeStyle = t.stroke || '#000'; g.lineWidth = t.sw * 2; g.strokeText(str, 0, 0); g.shadowColor = 'transparent'; }
-      if (t.hollow) { g.strokeStyle = t.color; g.lineWidth = Math.max(2, t.sw || t.size * .04); g.strokeText(str, 0, 0); }
-      else { g.fillStyle = t.color; g.fillText(str, 0, 0); if (t.glow) { g.shadowBlur = t.glow * .5; g.fillText(str, 0, 0); } }
-      g.restore();
-    };
-    if (!perChar) { draw(line, x, y, 1, 1); ci += chars.length; return; }
+    if (!L && ls === 0) { passes.push({str:line, x, y, a:1, sc:1, sy:1, rot:0, col:null}); ci += chars.length; return; }
+    let wi = 0;
     chars.forEach(ch => {
-      const cw = g.measureText(ch).width; let dy = 0, al = 1, sc = 1;
-      if (L) {
-        if (L.mode === 'type') al = ci < L.n ? 1 : 0;
-        else if (L.mode === 'rise' || L.mode === 'bounce') { const p = clamp((L.t - ci * .035) / .4, 0, 1); al = clamp(p * 2, 0, 1); dy = (1 - (L.mode === 'bounce' ? backOut(p) : easeOut(p))) * t.size * .7; if (L.mode === 'bounce') sc = .6 + .4 * backOut(p); }
-        else if (L.mode === 'wave') dy = Math.sin(L.t * 6 + ci * .55) * t.size * .12;
-      }
-      if (al > 0) draw(ch, x, y + dy, al, sc);
+      const cw = g.measureText(ch).width; if (ch === ' ') wi++;
+      const f = L ? charFx(L, t, ci, total, wi, ch) : {a:1, dx:0, dy:0, sc:1, sy:1, rot:0, ch, col:null};
+      if (f.a > 0) passes.push({str:f.ch, x:x + f.dx + cw / 2, y:y + f.dy, a:f.a, sc:f.sc, sy:f.sy, rot:f.rot, col:f.col, center:true, cw});
       x += cw + ls; ci++;
     });
+    if (L && L.i === 'cursor') { const n = Math.floor(L.t / .06); if (n <= total && Math.floor(L.t * 2.2) % 2 === 0) passes.push({str:'|', x:x + 2, y, a:1, sc:1, sy:1, rot:0, col:null}); }
   });
+  const each = (fn) => passes.forEach(p => { g.save(); g.globalAlpha = p.a; g.translate(p.x, p.y); if (p.rot) g.rotate(p.rot); if (p.sc !== 1 || p.sy !== 1) g.scale(p.sc, p.sc * p.sy); if (p.center) g.translate(-p.cw / 2, 0); fn(p); g.restore(); });
+  const fillOf = p => p.col || (grad ? blockGrad(g, t.grad, t.color, M.w, M.h, p.x - (p.center ? p.cw / 2 : 0), p.y) : t.color);
+  // 3D depth: copies pushed back along an angle, shaded from one colour to another
+  if (ex > 0) {
+    const steps = Math.min(60, Math.ceil(ex)), c1 = t.exColor || '#3a1020', c2 = t.exColor2 || c1;
+    for (let k = steps; k >= 1; k--) { const off = ex * k / steps, col = mixHex(c1, c2, k / steps); each(p => { g.fillStyle = col; g.fillText(p.str, Math.cos(exA) * off, Math.sin(exA) * off); if (t.sw) { g.strokeStyle = col; g.lineWidth = t.sw * 2; g.strokeText(p.str, Math.cos(exA) * off, Math.sin(exA) * off); } }); }
+  }
+  // drop shadow with its own colour, angle and distance
+  if (t.shadow) each(p => { g.shadowColor = rgbaHex(t.shColor || '#000000', t.shOpacity ?? .6); g.shadowBlur = t.shadow * s; g.shadowOffsetX = Math.cos(shA) * shD * s; g.shadowOffsetY = Math.sin(shA) * shD * s; if (t.hollow) { g.strokeStyle = fillOf(p); g.lineWidth = Math.max(2, t.sw || t.size * .04); g.strokeText(p.str, 0, 0); } else { g.fillStyle = fillOf(p); g.fillText(p.str, 0, 0); } });
+  // second, outer outline
+  if (t.sw2) each(p => { g.strokeStyle = t.stroke2 || '#ffffff'; g.lineWidth = (t.sw + t.sw2) * 2; g.strokeText(p.str, 0, 0); });
+  // glow
+  if (t.glow) each(p => { g.shadowColor = t.glowColor || '#fff'; g.shadowBlur = t.glow * s; g.fillStyle = p.col || t.glowColor || t.color; g.globalAlpha *= .9; g.fillText(p.str, 0, 0); if (t.glow2) { g.shadowColor = t.glow2; g.shadowBlur = t.glow * 2 * s; g.fillText(p.str, 0, 0); } });
+  if (t.sw && !t.hollow) each(p => { g.strokeStyle = sgrad ? blockGrad(g, t.strokeGrad, t.stroke || '#000', M.w, M.h, p.x - (p.center ? p.cw / 2 : 0), p.y) : (t.stroke || '#000'); g.lineWidth = t.sw * 2; g.strokeText(p.str, 0, 0); });
+  if (t.hollow) each(p => { g.strokeStyle = fillOf(p); g.lineWidth = Math.max(2, t.sw || t.size * .04); g.strokeText(p.str, 0, 0); });
+  else each(p => { g.fillStyle = fillOf(p); g.fillText(p.str, 0, 0); });
+  // lighting: a soft light from one side and shade on the other, kept inside what is drawn
+  if (t.light && t.light.on) {
+    const a = (t.light.angle ?? 270) * Math.PI / 180, amt = t.light.amt ?? .5, dx = Math.cos(a), dy = Math.sin(a), Lr = (Math.abs(dx) * M.w + Math.abs(dy) * M.h) / 2;
+    const gr = g.createLinearGradient(M.w / 2 + dx * Lr, M.h / 2 + dy * Lr, M.w / 2 - dx * Lr, M.h / 2 - dy * Lr);
+    gr.addColorStop(0, rgbaHex(t.light.color || '#ffffff', .85 * amt)); gr.addColorStop(.45, rgbaHex(t.light.color || '#ffffff', 0)); gr.addColorStop(1, `rgba(0,0,0,${.55 * amt})`);
+    g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = gr; g.fillRect(-pad, -pad, M.w + pad * 2, M.h + pad * 2); g.restore();
+  }
   return {w:M.w, h:M.h, pad, s, W, H};
+}
+const P2C = new Map();
+function shapeP2(kind, w, h) { // outline shapes from the library, as a path at this size
+  const d = DT.data.SHAPE_PATHS && DT.data.SHAPE_PATHS[kind]; if (!d) return null;
+  const key = kind + '|' + w + '|' + h; let p = P2C.get(key); if (p) return p;
+  if (P2C.size > 200) P2C.clear();
+  p = new Path2D(); p.addPath(new Path2D(d[1]), new DOMMatrix().scale(w / 100, h / 100)); p.rule = d[2] ? 'evenodd' : 'nonzero'; P2C.set(key, p); return p;
 }
 function shapePath(g, kind, w, h, r) {
   g.beginPath();
@@ -193,18 +279,25 @@ function shapePath(g, kind, w, h, r) {
   else { g.roundRect ? g.roundRect(0, 0, w, h, Math.min(r || 0, w / 2, h / 2)) : g.rect(0, 0, w, h); }
 }
 function drawShape(cv, s, scale, prog, CW, CH) {
-  const full = ['fill','gradient','frame'].includes(s.kind), w = full ? CW : s.w, h = full ? CH : s.h, pad = (s.sw || 0) + 2;
+  const full = ['fill','gradient','frame','radial','stripes'].includes(s.kind), w = full ? CW : s.w, h = full ? CH : s.h, pad = (s.sw || 0) + 2;
   const k = Math.min(scale, 4096 / (w + pad * 2), 4096 / (h + pad * 2)), W = Math.ceil((w + pad * 2) * k), H = Math.ceil((h + pad * 2) * k);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(k, 0, 0, k, pad * k, pad * k);
   if (s.kind === 'fill') { g.fillStyle = s.color; g.fillRect(0, 0, w, h); }
   else if (s.kind === 'gradient') { const gr = g.createLinearGradient(0, 0, w * .3, h); gr.addColorStop(0, s.color); gr.addColorStop(1, s.color2 || '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
   else if (s.kind === 'frame') { g.strokeStyle = s.color; g.lineWidth = (s.sw || 24) * 2; g.strokeRect(0, 0, w, h); }
+  else if (s.kind === 'radial') { const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2); gr.addColorStop(0, s.color); gr.addColorStop(1, s.color2 || '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+  else if (s.kind === 'stripes') { g.fillStyle = s.color2 || '#111'; g.fillRect(0, 0, w, h); g.save(); g.translate(w / 2, h / 2); g.rotate(-Math.PI / 4); g.fillStyle = s.color; const st = Math.max(20, (s.sw || 60)), R = Math.hypot(w, h); for (let x = -R; x < R; x += st * 2) g.fillRect(x, -R, st, R * 2); g.restore(); }
   else if (s.kind === 'progress') { g.fillStyle = s.color2 || 'rgba(255,255,255,.25)'; shapePath(g, 'rect', w, h, s.radius); g.fill(); g.save(); g.beginPath(); g.rect(0, 0, w * clamp(prog, 0, 1), h); g.clip(); g.fillStyle = s.color; shapePath(g, 'rect', w, h, s.radius); g.fill(); g.restore(); }
   else {
-    shapePath(g, s.kind === 'button' ? 'rect' : s.kind, w, h, s.radius); g.fillStyle = s.color; g.fill();
-    if (s.sw) { g.strokeStyle = s.stroke || '#000'; g.lineWidth = s.sw; g.stroke(); }
-    if (s.text && (s.kind === 'bubble' || s.kind === 'button')) { g.fillStyle = s.tcolor || '#fff'; g.font = `800 ${Math.round((s.kind === 'bubble' ? h * .78 : h) * .36)}px Montserrat, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.text, w / 2, (s.kind === 'bubble' ? h * .78 : h) / 2); }
+    const p2 = shapeP2(s.kind, w, h);
+    if (!p2) shapePath(g, s.kind === 'button' ? 'rect' : s.kind, w, h, s.radius);
+    if (s.grad && s.color2) { const a = (s.ga || 0) * Math.PI / 180, dx = Math.cos(a) * w / 2, dy = Math.sin(a) * h / 2, gr = g.createLinearGradient(w / 2 - dx, h / 2 - dy, w / 2 + dx, h / 2 + dy); gr.addColorStop(0, s.color); gr.addColorStop(1, s.color2); g.fillStyle = gr; } else g.fillStyle = s.color;
+    if (s.shadow) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = Math.min(w, h) * .08; g.shadowOffsetY = Math.min(w, h) * .04; }
+    if (p2) g.fill(p2, p2.rule); else g.fill();
+    g.shadowColor = 'transparent';
+    if (s.sw) { g.strokeStyle = s.stroke || '#000'; g.lineWidth = s.sw; g.lineJoin = 'round'; if (p2) g.stroke(p2); else g.stroke(); }
+    if (s.text) { const th = s.kind === 'bubble' ? h * .78 : ['ovalbubble','callout','thought'].includes(s.kind) ? h * .72 : h; g.fillStyle = s.tcolor || '#fff'; let fs = Math.round(th * .36); g.font = `800 ${fs}px Montserrat, sans-serif`; const mw = g.measureText(s.text).width; if (mw > w * .72) { fs = Math.floor(fs * w * .72 / mw); g.font = `800 ${fs}px Montserrat, sans-serif`; } g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.text, w / 2, th / 2); }
   }
   return {w, h, pad, k};
 }
@@ -213,20 +306,31 @@ function drawShape(cv, s, scale, prog, CW, CH) {
 DT.makeRenderer = function (env) {
   const G = env.gl || DT.makeGL();
   if (!G) return null;
-  const canvases = new Map(), holds = new Map(), echoes = new Map();
+  const canvases = new Map(), holds = new Map(), echoes = new Map(), subs = new Map();
   let lastT = -1;
   const P = () => env.P();
+  // parenting: a linked clip moves, scales and turns with the clip it follows
+  let ids = new Map();
+  const byId = id => { let c = ids.get(id); if (!c) { ids = new Map(); P().tracks.forEach(t => t.clips.forEach(x => ids.set(x.id, x))); c = ids.get(id); } return c; };
+  function world(c, local, depth = 0) {
+    let x = val(c, 'x', local), y = val(c, 'y', local), s = val(c, 'scale', local), r = val(c, 'rot', local);
+    const pc = c.link && depth < 8 ? byId(c.link) : null;
+    if (pc && pc !== c) { const W = world(pc, clamp(c.start + local - pc.start, 0, clen(pc)), depth + 1), a = W.r * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), nx = x * W.s, ny = y * W.s; x = W.x + nx * cs - ny * sn; y = W.y + nx * sn + ny * cs; s *= W.s; r += W.r; }
+    return {x, y, s, r};
+  }
+  const wv = (c, k, local) => c.link ? world(c, local)[k === 'scale' ? 's' : k === 'rot' ? 'r' : k] : val(c, k, local);
   function gradeOf(c) {
     const col = c.color || {}, L = c.look && c.look !== 'none' ? lookDef(c.look) : null;
     const cc = [(col.brightness ?? 100) / 100, (col.contrast ?? 100) / 100, (col.saturate ?? 100) / 100, (col.temp || 0) / 100, col.hue || 0, (col.fade || 0) / 100, (col.sepia || 0) / 100, (col.grayscale || 0) / 100, (col.invert || 0) / 100, 0];
     const dflt = cc[0] === 1 && cc[1] === 1 && cc[2] === 1 && !cc[3] && !cc[4] && !cc[5] && !cc[6] && !cc[7] && !cc[8];
     if (dflt && !L) return null;
+    if (L && (L.t || L.f)) { const am = c.lookAmt ?? 1; cc[3] += (L.t || 0) * am; cc[5] += (L.f || 0) * am; }
     const g = L ? L.g : [1,1,1,0,0,0], tint = L && L.tint;
     return {cc:new Float32Array(cc), lk:new Float32Array([g[0], g[1], g[2], g[3], g[4], g[5], tint ? tint[2] : 0]), lkm:tint ? tint[1] : 0, lka:L ? (c.lookAmt ?? 1) : 0, lkc:new Float32Array(tint ? G.hex3(tint[0]) : [1,1,1])};
   }
   function textAnim(c, local, len, r) {
     if (c.type !== 'text') return; const t = c.text, dIn = .45, dOut = .4;
-    if (local < dIn && t.anim && !['none','type','rise','bounce','wave'].includes(t.anim)) {
+    if (local < dIn && t.anim && t.anim !== 'none' && !PER_IN.includes(t.anim)) {
       const q = 1 - clamp(local / dIn, 0, 1), e = 1 - easeOut(1 - q);
       switch (t.anim) {
         case 'fade': r.a *= 1 - q; break;
@@ -238,6 +342,15 @@ DT.makeRenderer = function (env) {
         case 'spinin': r.dr -= e * 120; r.ds *= Math.max(.01, 1 - e * .8); r.a *= 1 - q * .5; break;
         case 'glitch': r.post.push(['rgb', {amount:q * 24, angle:0}], ['glitch', {amount:q, block:30, speed:20}]); r.dx += (h1(Math.floor(local * 30)) - .5) * q * 40; break;
         case 'flicker': r.a *= h1(Math.floor(local * 25) + 1.7) > q * .8 ? 1 : 0; break;
+        case 'flip3d': r.rx += e * 90; r.a *= 1 - q * .6; break;
+        case 'swing3d': r.ry += e * -100; r.a *= 1 - q * .5; break;
+        case 'dropin': { const k = clamp(local / dIn, 0, 1), b = 1 - Math.abs(Math.cos(k * Math.PI * 1.5)) * (1 - k); r.dy -= (1 - easeOut(k)) * t.size * 3 * (k < .6 ? 1 : b); r.a *= clamp(k * 4, 0, 1); break; }
+        case 'whip': r.dx -= e * t.size * 6; r.post.push(['gblur', {radius:q * 60, dir:1}]); r.a *= 1 - q * .4; break;
+        case 'stretch': r.sx *= 1 + e * 2.2; r.sy *= Math.max(.05, 1 - e * .8); r.a *= 1 - q; break;
+        case 'rollin': r.dx -= e * t.size * 4; r.dr -= e * 360; r.a *= 1 - q * .5; break;
+        case 'rise3d': r.rx -= e * 70; r.dy += e * t.size; r.a *= 1 - q; break;
+        case 'shine': r.a *= 1 - q; r.post.push(['glow', {amount:q * 2, radius:20, thr:.2, color:'#ffffff'}]); break;
+        case 'unfold': r.sy *= Math.max(.01, 1 - e); r.a *= 1 - q * .5; break;
       }
     }
     if (t.animOut && t.animOut !== 'none' && local > len - dOut) {
@@ -248,6 +361,28 @@ DT.makeRenderer = function (env) {
         case 'slidedown': r.dy += e * t.size * 1.2; r.a *= 1 - q; break;
         case 'blurout': r.post.push(['gblur', {radius:q * 30, dir:0}]); r.a *= 1 - q; break;
         case 'glitch': r.post.push(['rgb', {amount:q * 24, angle:0}], ['glitch', {amount:q, block:30, speed:20}]); r.a *= 1 - q * q; break;
+        case 'zoomout': r.ds *= Math.max(.01, 1 - e); r.a *= 1 - q * .5; break;
+        case 'zoomin': r.ds *= 1 + e * 1.5; r.a *= 1 - q; break;
+        case 'spinout': r.dr += e * 180; r.ds *= Math.max(.01, 1 - e); break;
+        case 'flip3d': r.rx -= e * 90; r.a *= 1 - q * .6; break;
+        case 'whipout': r.dx += e * t.size * 6; r.post.push(['gblur', {radius:q * 60, dir:1}]); r.a *= 1 - q * .4; break;
+        case 'sink': r.dy += e * t.size * 2; r.sy *= 1 - e * .5; r.a *= 1 - q; break;
+        case 'flickerout': r.a *= h1(Math.floor(local * 25) + 3.1) > q ? 1 : 0; break;
+      }
+    }
+    if (t.loop && t.loop !== 'none' && !PER_LOOP.includes(t.loop)) {
+      const tt = local, sp = t.loopSpeed || 1;
+      switch (t.loop) {
+        case 'pulse': r.ds *= 1 + Math.sin(tt * 6 * sp) * .06; break;
+        case 'heartbeat': { const ph = (tt * sp) % 1; r.ds *= 1 + (ph < .12 ? Math.sin(ph / .12 * Math.PI) * .12 : ph > .2 && ph < .32 ? Math.sin((ph - .2) / .12 * Math.PI) * .07 : 0); break; }
+        case 'float': r.dy += Math.sin(tt * 2 * sp) * t.size * .12; break;
+        case 'swing': r.dr += Math.sin(tt * 2.5 * sp) * 8; break;
+        case 'sway3d': r.ry += Math.sin(tt * 1.6 * sp) * 25; r.rx += Math.cos(tt * 1.3 * sp) * 8; break;
+        case 'spin3d': r.ry += tt * 120 * sp; break;
+        case 'shake': r.dx += (h1(Math.floor(tt * 30)) - .5) * t.size * .12; r.dy += (h1(Math.floor(tt * 30) + 9) - .5) * t.size * .12; break;
+        case 'breathe': r.a *= .7 + .3 * (Math.sin(tt * 2 * sp) * .5 + .5); r.ds *= 1 + Math.sin(tt * 2 * sp) * .02; break;
+        case 'glitch': if (h1(Math.floor(tt * 10)) > .75) { r.post.push(['rgb', {amount:18, angle:0}], ['glitch', {amount:.6, block:30, speed:20}]); r.dx += (h1(Math.floor(tt * 30)) - .5) * 20; } break;
+        case 'flicker': r.a *= h1(Math.floor(tt * 18) + .3) > .12 ? 1 : .3; break;
       }
     }
   }
@@ -302,6 +437,29 @@ DT.makeRenderer = function (env) {
         case 'burn': r.post.push(['filmburn', {amount:Math.min(1, q * 1.4), speed:1.5}]); r.a *= 1 - q * .4; break;
         case 'twirl': r.post.push(['twirl', {angle:q * 540 * dir, radius:.9, cx:.5, cy:.5}]); r.a *= 1 - q * .5; break;
         case 'ripple': r.post.push(['ripple', {amp:q * 40, freq:16, speed:6, cx:.5, cy:.5}]); r.a *= 1 - q * .5; break;
+        default: {
+          const R = D.TRX && D.TRX[type]; if (!R) break;
+          const sg = dir > 0 ? 1 : -1, v = R.e === 'quad' ? q * q : R.e === 'lin' ? q : R.e === 'back' ? (dir > 0 ? 1 - backOut(1 - q) : q * q) : R.e === 'bounce' ? (dir > 0 ? 1 - bounceOut(1 - q) : q * q) : eq;
+          if (R.m) { r.dx += R.m[0] * CW * v * sg; r.dy += R.m[1] * CH * v * sg; }
+          if (R.z) r.ds *= Math.max(.01, 1 + R.z * v);
+          if (R.rot) r.dr += dir * v * R.rot;
+          if (R.rx) r.rx += dir * v * R.rx; if (R.ry) r.ry += dir * v * R.ry;
+          if (R.sx) r.sx *= Math.max(.005, 1 - R.sx * v); if (R.sy) r.sy *= Math.max(.005, 1 - R.sy * v);
+          if (R.a) r.a *= 1 - R.a * q;
+          if (R.shk) { r.dx += q * R.shk * nz(T * 30, 1); r.dy += q * R.shk * nz(T * 30, 2); }
+          if (R.ov) { let al = R.ov[3] * (R.fl ? Math.min(1, q * 1.3) : q); if (R.st) al *= Math.floor(T * 24) % 2; r.ov = [R.ov[0], R.ov[1], R.ov[2], al]; }
+          if (R.fl) r.post.push(['expulse', {amount:q * 2}]);
+          if (R.tm) r.tm = [R.tm[0], 1 - q, R.tm[1]];
+          if (R.blur) r.post.push(['gblur', {radius:q * R.blur, dir:0}]);
+          if (R.zb) r.post.push(['zoomblur', {amount:q * R.zb, cx:.5, cy:.5}]);
+          if (R.db) r.post.push(['dirblur', {len:q * R.db[0], angle:R.db[1]}]);
+          if (R.rgb) r.post.push(['rgb', {amount:q * R.rgb, angle:0}]);
+          if (R.gl) r.post.push(['glitch', {amount:q * R.gl, block:40, speed:24}]);
+          if (R.px) r.post.push(['pixelate', {size:1 + q * R.px}]);
+          if (R.tw) r.post.push(['twirl', {angle:q * R.tw * dir, radius:.9, cx:.5, cy:.5}]);
+          if (R.rip) r.post.push(['ripple', {amp:q * R.rip, freq:16, speed:6, cx:.5, cy:.5}]);
+          if (R.burn) r.post.push(['filmburn', {amount:Math.min(1, q * 1.4 * R.burn), speed:1.5}]);
+        }
       }
     });
     return r;
@@ -352,30 +510,49 @@ DT.makeRenderer = function (env) {
     if (c.type === 'video') {
       const e = env.els.get(c.id); if (!e || !m) return null; const el = e.el;
       const ready = el.readyState >= 2 && el.videoWidth;
-      return {kind:'video', el, w:el.videoWidth || m.w || 16, h:el.videoHeight || m.h || 9, ready};
+      return cutout(c, {kind:'video', el, w:el.videoWidth || m.w || 16, h:el.videoHeight || m.h || 9, ready});
     }
-    if (c.type === 'image') { if (!m || !m.img) return null; return {kind:'image', el:m.img, w:m.w, h:m.h, ready:true}; }
+    if (c.type === 'image') { if (!m || !m.img) return null; return cutout(c, {kind:'image', el:m.img, w:m.w, h:m.h, ready:true}); }
     if (c.type === 'text') {
       let cv = canvases.get(c.id); if (!cv) { cv = document.createElement('canvas'); canvases.set(c.id, cv); }
       wantFont(c.text, env.redraw); const tt = textFit(c);
-      const sc = Math.max(.1, k * Math.abs(val(c, 'scale', local)) * 1.25), L = letterState(tt, local, len);
+      const sc = Math.max(.1, k * Math.abs(wv(c, 'scale', local)) * 1.25), L = letterState(tt, local, len);
       const key = JSON.stringify(tt) + '|' + sc.toFixed(2) + (L ? '|' + Math.round(local * 60) : '') + '|' + loadedFonts.size;
       if (cv._key !== key) { cv._info = drawText(cv, tt, sc, local, len); cv._key = key; cv._dirty = true; }
       const I = cv._info; return {kind:'canvas', el:cv, w:I.w + I.pad * 2, h:I.h + I.pad * 2, ready:true, pad:I.pad, inner:[I.w, I.h]};
     }
     if (c.type === 'shape') {
       let cv = canvases.get(c.id); if (!cv) { cv = document.createElement('canvas'); canvases.set(c.id, cv); }
-      const sc = Math.max(.1, k * Math.abs(val(c, 'scale', local)) * 1.25), prog = c.shape.kind === 'progress' ? local / len : 0;
+      const sc = Math.max(.1, k * Math.abs(wv(c, 'scale', local)) * 1.25), prog = c.shape.kind === 'progress' ? local / len : 0;
       const key = JSON.stringify(c.shape) + '|' + sc.toFixed(2) + '|' + (prog ? Math.round(prog * 300) : 0);
       if (cv._key !== key) { cv._info = drawShape(cv, c.shape, sc, prog, p.w, p.h); cv._key = key; cv._dirty = true; }
       const I = cv._info; return {kind:'canvas', el:cv, w:I.w + I.pad * 2, h:I.h + I.pad * 2, ready:true, pad:I.pad, inner:[I.w, I.h]};
+    }
+    if (c.type === 'compound' && c.comp) {
+      // a compound clip is a small timeline of its own, rendered as one picture so effects apply to all of it
+      let sub = subs.get(c.id);
+      if (!sub) { if (subs.size >= 6) { const [k0, v0] = subs.entries().next().value; subs.delete(k0); } const sp = {w:p.w, h:p.h, transparent:true, tracks:c.comp.tracks, bgc:'#000000'}; const R2 = DT.makeRenderer({P:() => sub.p, media:env.media, els:env.els, redraw:env.redraw}); sub = {R:R2, p:sp, cv:document.createElement('canvas')}; subs.set(c.id, sub); }
+      sub.p.tracks = c.comp.tracks; sub.p.w = p.w; sub.p.h = p.h;
+      if (!sub.R) return null;
+      const sc = clamp(k * Math.abs(wv(c, 'scale', local)), .1, 2), W = Math.max(16, Math.round(p.w * sc)), H = Math.max(16, Math.round(p.h * sc));
+      if (sub.cv.width !== W || sub.cv.height !== H) { sub.cv.width = W; sub.cv.height = H; sub.ctx = null; }
+      sub.ctx ||= sub.cv.getContext('2d');
+      sub.R.render(sub.cv, sub.ctx, local * (c.speed || 1) + (c.in || 0)); sub.cv._dirty = true;
+      return {kind:'canvas', el:sub.cv, w:p.w, h:p.h, ready:true, pad:0, inner:[p.w, p.h]};
+    }
+    if (c.type === 'scene3d' && DT.three) {
+      let cv = canvases.get(c.id); if (!cv) { cv = document.createElement('canvas'); canvases.set(c.id, cv); }
+      const sc = clamp(k * Math.abs(wv(c, 'scale', local)), .1, 4), W = Math.max(16, Math.min(4096, Math.round(p.w * sc))), H = Math.max(16, Math.min(4096, Math.round(p.h * sc)));
+      const key = JSON.stringify(c.scene) + '|' + W + 'x' + H + (DT.three.animated(c.scene) ? '|' + Math.round(local * 120) : '');
+      if (cv._key !== key) { const ok = DT.three.draw(c, local, len, cv, W, H, env, env.redraw); if (ok) { cv._key = key; cv._dirty = true; } }
+      return {kind:'canvas', el:cv, w:p.w, h:p.h, ready:cv.width > 0, pad:0, inner:[p.w, p.h]};
     }
     return null;
   }
   function textFit(c) { const p = P(); return fitText(c.text, p.w * .88 / Math.max(.2, Math.abs(c.scale || 1))); }
   function baseSize(c, S) {
     const p = P();
-    if (S.kind === 'canvas') return [S.w, S.h];
+    if (S.kind === 'canvas' && !S.cut) return [S.w, S.h];
     const f = c.fit === 'contain' ? Math.min(p.w / S.w, p.h / S.h) : Math.max(p.w / S.w, p.h / S.h);
     return [S.w * f, S.h * f];
   }
@@ -384,10 +561,11 @@ DT.makeRenderer = function (env) {
     if (c.type === 'effect' || c.type === 'audio') return {cx:p.w / 2, cy:p.h / 2, w:p.w, h:p.h, r:0};
     let w, h, ox = 0, oy = 0;
     if (c.type === 'text') { const M = measureText(textFit(c)); w = M.w; h = M.h; }
-    else if (c.type === 'shape') { const full = ['fill','gradient','frame'].includes(c.shape.kind); w = full ? p.w : c.shape.w; h = full ? p.h : c.shape.h; }
+    else if (c.type === 'scene3d' || c.type === 'compound') { w = p.w; h = p.h; }
+    else if (c.type === 'shape') { const full = ['fill','gradient','frame','radial','stripes'].includes(c.shape.kind); w = full ? p.w : c.shape.w; h = full ? p.h : c.shape.h; }
     else { const m = env.media.get(c.media); const sw = (m && m.w) || 16, sh = (m && m.h) || 9; [w, h] = baseSize(c, {kind:'x', w:sw, h:sh}); const cr = c.crop || {l:0, r:0, t:0, b:0}; ox = (cr.l - cr.r) / 2 * w; oy = (cr.t - cr.b) / 2 * h; w *= 1 - cr.l - cr.r; h *= 1 - cr.t - cr.b; }
-    const s = val(c, 'scale', local);
-    return {cx:p.w / 2 + val(c, 'x', local) + ox * s, cy:p.h / 2 + val(c, 'y', local) + oy * s, w:Math.abs(w * s), h:Math.abs(h * s), r:val(c, 'rot', local)};
+    const s = wv(c, 'scale', local);
+    return {cx:p.w / 2 + wv(c, 'x', local) + ox * s, cy:p.h / 2 + wv(c, 'y', local) + oy * s, w:Math.abs(w * s), h:Math.abs(h * s), r:wv(c, 'rot', local)};
   }
   function quad(cx, cy, w, h, sx, sy, rz, rx, ry, z, persp) {
     const p = P(), D0 = p.h * 1.25 * (persp || 1), out = [], a = rz * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
@@ -470,18 +648,18 @@ DT.makeRenderer = function (env) {
     const r = trans(c, local, len, T, k); textAnim(c, local, len, r);
     const m = motion(c, lt, T, len, k);
     const [bw0, bh0] = baseSize(c, S);
-    const cr = (S.kind === 'canvas') ? {l:0, r:0, t:0, b:0} : (c.crop || {l:0, r:0, t:0, b:0});
-    const s = val(c, 'scale', lt), w = bw0 * (1 - cr.l - cr.r), h = bh0 * (1 - cr.t - cr.b);
+    const cr = (S.kind === 'canvas' && !S.cut) ? {l:0, r:0, t:0, b:0} : (c.crop || {l:0, r:0, t:0, b:0});
+    const s = wv(c, 'scale', lt), w = bw0 * (1 - cr.l - cr.r), h = bh0 * (1 - cr.t - cr.b);
     const ox = (cr.l - cr.r) / 2 * bw0 * s, oy = (cr.t - cr.b) / 2 * bh0 * s;
-    const cx = p.w / 2 + val(c, 'x', lt) + r.dx + ox, cy = p.h / 2 + val(c, 'y', lt) + r.dy + oy;
-    const rot = val(c, 'rot', lt) + r.dr, sc = s * r.ds;
+    const cx = p.w / 2 + wv(c, 'x', lt) + r.dx + ox, cy = p.h / 2 + wv(c, 'y', lt) + r.dy + oy;
+    const rot = wv(c, 'rot', lt) + r.dr, sc = s * r.ds;
     const op = clamp(val(c, 'opacity', lt), 0, 1) * clamp(r.a, 0, 1);
     if (op <= .001) return null;
     const q = quad(cx, cy, w * sc, h * sc, r.sx, r.sy, rot, r.rx + m.rx, r.ry + m.ry, m.z, m.persp);
     const buf = G.fb(); G.clear(buf, [0, 0, 0, 0]);
     G.layer(tx.t, buf, {quad:q, crop:[cr.l, cr.r, cr.t, cr.b], size:[Math.abs(w * sc * r.sx) * k, Math.abs(h * sc * r.sy) * k], radius:(c.radius || 0) * Math.abs(sc) * k, bw:(c.bw || 0) * k, bc:G.hex3(c.bc || '#ffffff'), op, grade:(c.type === 'video' || c.type === 'image') ? gradeOf(c) : null, ov:r.ov, tm:r.tm, mask:c.mask && c.mask.type ? c.mask : null});
     let out = buf;
-    const full = (c.type === 'video' || c.type === 'image') && c.fit !== 'contain' && Math.abs(s) >= .999 && !cr.l && !cr.r && !cr.t && !cr.b && Math.abs(val(c, 'rot', lt)) < .01 && Math.abs(val(c, 'x', lt)) < 1 && Math.abs(val(c, 'y', lt)) < 1 && !m.any3;
+    const full = (c.type === 'video' || c.type === 'image') && c.fit !== 'contain' && Math.abs(s) >= .999 && !cr.l && !cr.r && !cr.t && !cr.b && Math.abs(wv(c, 'rot', lt)) < .01 && Math.abs(wv(c, 'x', lt)) < 1 && Math.abs(wv(c, 'y', lt)) < 1 && !m.any3;
     out = motionPass(c, out, m, [cx, cy], full, k, lt, T, len);
     if (c.color && c.color.blur) out = post([['gblur', {radius:c.color.blur, dir:0}]], out, k, T, 0);
     out = runStack(c, out, lt, T, len, k);
@@ -494,6 +672,23 @@ DT.makeRenderer = function (env) {
     for (let i = 0; i < n; i++) { const b = layerBuf(c, T + (i / (n - 1) - .5) * sh, k); if (!b) continue; cnt++; if (!out) { out = b; continue; } const o = G.fb(); G.mix(out, b, o, 1 / cnt); G.free(out); G.free(b); out = o; }
     return out;
   }
+  // person cutout: the frame with everything but the person made see-through (or the reverse)
+  function cutout(c, S) {
+    const mk = c.mask; if (!mk || mk.type !== 13 || !S.ready || !DT.seg) return S;
+    const sg = DT.seg.get(c.media); if (!sg) { if (!DT.seg.busy(c.media) && !cutout.asked?.has(c.media)) { (cutout.asked ||= new Set()).add(c.media); DT.seg.restore(c.media).then(r => { if (r && env.redraw) env.redraw(); }); } return S; }
+    const t = S.kind === 'video' ? S.el.currentTime : 0, sc = Math.min(1, 1920 / Math.max(S.w, S.h)), W = Math.max(2, Math.round(S.w * sc)), H = Math.max(2, Math.round(S.h * sc));
+    let cv = canvases.get('cut:' + c.id); if (!cv) { cv = document.createElement('canvas'); canvases.set('cut:' + c.id, cv); }
+    const key = [t.toFixed(3), mk.inv ? 1 : 0, mk.feather ?? .02, mk.expand || 0, W, H].join('|');
+    if (cv._key !== key) {
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      const g = cv.getContext('2d'); g.globalCompositeOperation = 'copy'; g.filter = 'none'; g.drawImage(S.el, 0, 0, W, H);
+      g.globalCompositeOperation = mk.inv ? 'destination-out' : 'destination-in';
+      const fb = (mk.feather ?? .02) * W * .25; g.filter = fb > .5 ? `blur(${fb.toFixed(1)}px)` : 'none';
+      g.drawImage(DT.seg.maskAt(sg, t, mk.expand || 0), 0, 0, W, H); g.filter = 'none'; g.globalCompositeOperation = 'source-over';
+      cv._key = key; cv._dirty = true;
+    }
+    return {kind:'canvas', cut:true, el:cv, w:S.w, h:S.h, ready:true};
+  }
   const LB = (c, T, k) => c.mb && +c.mb.on ? mbBuf(c, T, k) : layerBuf(c, T, k);
   const MATTE = {alpha:1, alphainv:2, luma:3, lumainv:4};
   function effectClip(c, acc, T, k) {
@@ -504,7 +699,7 @@ DT.makeRenderer = function (env) {
     let buf = G.fb(acc.w, acc.h); G.copy(acc, buf);
     const g = gradeOf(c); if (g) { const o = G.fb(buf.w, buf.h); G.grade(buf, o, g); G.free(buf); buf = o; }
     const m = motion(c, lt, T, len, k);
-    m.dx += val(c, 'x', lt); m.dy += val(c, 'y', lt); m.ds *= val(c, 'scale', lt); m.dr += val(c, 'rot', lt); if (m.dx || m.dy || m.ds !== 1 || m.dr) m.any = true;
+    m.dx += wv(c, 'x', lt); m.dy += wv(c, 'y', lt); m.ds *= wv(c, 'scale', lt); m.dr += wv(c, 'rot', lt); if (m.dx || m.dy || m.ds !== 1 || m.dr) m.any = true;
     buf = motionPass(c, buf, m, [p.w / 2, p.h / 2], true, k, lt, T, len);
     if (c.color && c.color.blur) buf = post([['gblur', {radius:c.color.blur, dir:0}]], buf, k, T, 0);
     buf = runStack(c, buf, lt, T, len, k);
@@ -514,6 +709,7 @@ DT.makeRenderer = function (env) {
   }
   function busy(T) {
     const p = P(); if (!p) return false;
+    ids = new Map(); p.tracks.forEach(t => t.clips.forEach(x => ids.set(x.id, x)));
     for (const t of p.tracks) { if (t.hide) continue; for (const c of t.clips) { if (c.type !== 'video') continue; const x = txExt(c, t.clips); if (T < c.start - x.pre || T >= cend(c) + x.post) continue; const e = env.els.get(c.id); if (!e || e.el.seeking || e.el.readyState < 2) return true; } }
     return false;
   }
@@ -524,7 +720,7 @@ DT.makeRenderer = function (env) {
     G.size(W, H); G.setScale(k);
     if (T < lastT - .05 || T > lastT + .5) { echoes.forEach(e => G.free(e.b)); echoes.clear(); }
     lastT = T;
-    let acc = G.fb(); const bg = G.hex3(p.bgc || '#000000'); G.clear(acc, [bg[0], bg[1], bg[2], 1]);
+    let acc = G.fb(); const bg = G.hex3(p.bgc || '#000000'); G.clear(acc, p.transparent ? [0, 0, 0, 0] : [bg[0], bg[1], bg[2], 1]);
     // track mattes: a clip uses the clip on the track above as its matte, and that clip is not drawn itself
     const mattes = new Map(), used = new Set(), act = x => x.type !== 'audio' && x.type !== 'effect' && T >= x.start && T < cend(x);
     for (let ti = 1; ti < p.tracks.length; ti++) { const t = p.tracks[ti]; if (t.hide) continue; for (const c of t.clips) { if (!MATTE[c.matte] || !act(c)) continue; const up = p.tracks[ti - 1], src = up && !up.hide && up.clips.find(act); if (src) { mattes.set(c, src); used.add(src); } } }
@@ -556,6 +752,6 @@ DT.makeRenderer = function (env) {
   const BL = {'source-over':0, lighter:1, screen:2, multiply:3, overlay:4, 'soft-light':5, difference:6, darken:7, lighten:8, 'hard-light':9, exclusion:10, 'color-dodge':11, 'color-burn':12};
   function reset() { holds.forEach(h => G.free(h.b)); holds.clear(); echoes.forEach(e => G.free(e.b)); echoes.clear(); lastT = -1; }
   function forget(id) { canvases.delete(id); G.dropTex('c:' + id); }
-  return {render, box, busy, reset, forget, G, measureText};
+  return {render, box, busy, reset, forget, G, measureText, world};
 };
 })();

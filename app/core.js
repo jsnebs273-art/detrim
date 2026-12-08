@@ -23,7 +23,7 @@ const st = {
   installed: Array.isArray(saved.installed2) ? saved.installed2 : freeBuilt.concat(['velocity','exportpro']),
   onb: !!saved.onb, make: saved.make || [],
   owned: Array.isArray(saved.owned) ? saved.owned : [],
-  buddies: Array.isArray(saved.buddies) ? saved.buddies : [{id:'b1', kind:'snip', x:.8, y:.62, w:120}],
+  buddies: Array.isArray(saved.buddies) ? saved.buddies.filter(b => b && b.kind !== 'snip') : [],
   ver: typeof saved.ver === 'string' ? saved.ver : '', done: saved.done || {}, tut: saved.tut && typeof saved.tut === 'object' ? saved.tut : {},
   prefs: Object.assign({q:0, asp:'1080x1920', snap:true}, saved.prefs || {}, saved.prefs && saved.prefs.q === 960 && !saved.prefs.q2 ? {q:0, q2:1} : {}),
   seen: Array.isArray(saved.seen) ? saved.seen : null,
@@ -38,7 +38,7 @@ let warned = false;
 function save() {
   const base = {theme:st.theme, plan:st.plan, installed2:st.installed, owned:st.owned, ver:st.ver, done:st.done, tut:st.tut, prefs:st.prefs, seen:st.seen, favs:st.favs, recent:st.recent, onb:st.onb, make:st.make, ai:st.ai};
   try { localStorage.setItem(KEY, JSON.stringify(Object.assign({}, base, {buddies: st.buddies.filter(b => !b.temp)}))); }
-  catch (e) { try { localStorage.setItem(KEY, JSON.stringify(Object.assign({}, base, {buddies: st.buddies.filter(b => b.kind === 'snip')}))); if (!warned) { warned = true; toast('Your GIFs are too big to remember after a reload.'); } } catch (e2) {} }
+  catch (e) { try { localStorage.setItem(KEY, JSON.stringify(Object.assign({}, base, {buddies: []}))); if (!warned) { warned = true; toast('Your GIFs are too big to remember after a reload.'); } } catch (e2) {} }
 }
 DT.saveSettings = save;
 let tt;
@@ -50,8 +50,8 @@ let dbp = null;
 function db() {
   if (!dbp) dbp = new Promise((res, rej) => {
     try {
-      const r = indexedDB.open('detrim', 2);
-      r.onupgradeneeded = () => { const d = r.result; ['media','projects','samples','songs'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, {keyPath:'id'}); }); };
+      const r = indexedDB.open('detrim', 3);
+      r.onupgradeneeded = () => { const d = r.result; ['media','projects','samples','songs','kv','fonts'].forEach(n => { if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, {keyPath:'id'}); }); };
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     } catch (e) { rej(e); }
   });
@@ -123,8 +123,21 @@ if (!FU[st.theme.fu]) st.theme.fu = DEF.fu; if (!FD[st.theme.fd]) st.theme.fd = 
 $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="swb" data-i="${i}" aria-pressed="false"><i style="background:linear-gradient(135deg,${p[3]} 0 38%,${p[1]} 38% 69%,${p[2]} 69%)"></i>${p[0]}</button>`).join('');
 const BGS = [['silk','Silk'],['aurora','Aurora'],['nebula','Nebula'],['mesh','Mesh'],['topo','Contours'],['carbon','Carbon'],['grid','Grid'],['none','Plain']];
 DT.BGS = BGS;
-$('#bgStyles').innerHTML = BGS.map(([k, n]) => `<button class="bgt" data-bgs="${k}" aria-pressed="false"><canvas width="96" height="60"></canvas><span>${n}</span></button>`).join('');
-$('#bgStyles').addEventListener('click', e => { const b = e.target.closest('[data-bgs]'); if (b) setT('bgs', b.dataset.bgs); });
+$('#bgStyles').innerHTML = BGS.map(([k, n]) => `<button class="bgt" data-bgs="${k}" aria-pressed="false"><canvas width="96" height="60"></canvas><span>${n}</span></button>`).join('') + `<button class="bgt" data-bgs="custom" aria-pressed="false" title="Use your own picture or GIF as the home background"><span class="bgup" id="bgThumb"><svg class="i"><use href="#upload"/></svg></span><span>Your image</span></button><input type="file" id="bgFile" accept="image/*" hidden>`;
+/* custom home background: a picture or GIF of your own, kept in this browser */
+let customBgUrl = '';
+async function loadCustomBg() {
+  let rec = null; try { rec = await DT.idb.get('kv', 'homebg'); } catch (e) {}
+  if (customBgUrl) URL.revokeObjectURL(customBgUrl); customBgUrl = rec && rec.blob ? URL.createObjectURL(rec.blob) : '';
+  let el = document.getElementById('bgimg'); if (!el) { el = document.createElement('div'); el.id = 'bgimg'; el.setAttribute('aria-hidden', 'true'); document.body.prepend(el); }
+  el.style.backgroundImage = customBgUrl ? `url("${customBgUrl}")` : 'none';
+  const th = document.getElementById('bgThumb'); if (th) th.style.backgroundImage = customBgUrl ? `url("${customBgUrl}")` : '';
+  showCustomBg();
+}
+function showCustomBg() { const el = document.getElementById('bgimg'); if (el) el.classList.toggle('on', st.theme.bgs === 'custom' && !!customBgUrl); document.getElementById('bgcv').style.visibility = st.theme.bgs === 'custom' && customBgUrl ? 'hidden' : ''; }
+$('#bgFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (!/^image\//.test(f.type)) { toast('Choose a picture or GIF.'); return; } if (f.size > 40e6) { toast('That picture is over 40 MB. Pick a smaller one.'); return; } try { await DT.idb.put('kv', {id:'homebg', blob:f, name:f.name}); } catch (er) { toast('This picture could not be stored.'); return; } st.theme.bgs = 'custom'; applyTheme(); save(); await loadCustomBg(); toast('Background set.'); };
+loadCustomBg();
+$('#bgStyles').addEventListener('click', e => { const b = e.target.closest('[data-bgs]'); if (!b) return; if (b.dataset.bgs === 'custom' && (!customBgUrl || st.theme.bgs === 'custom')) { $('#bgFile').click(); return; } setT('bgs', b.dataset.bgs); showCustomBg(); });
 function sync() {
   const t = st.theme;
   [['cP','p'],['cS','s'],['cB','bg']].forEach(([id, k]) => { $('#' + id).value = t[k]; $('#' + id + 't').value = t[k]; });
@@ -294,7 +307,7 @@ function renderTrend() { $('#trend').innerHTML = SHOP.map((s, i) => [s, i]).filt
 renderTrend();
 $('#sell').onclick = () => {
   if (DT.store) { DT.store.sell(); return; }
-  if (st.plan !== 'ultra') { toast('Selling on Bottega comes with Ultra.'); openPlans(); return; }
+  if (st.plan !== 'ultra') { toast('Selling in the Shop comes with Ultra.'); openPlans(); return; }
   openDlg(`<div class="head"><div><h2>New listing</h2><p class="lede">Sell presets, shakes and sounds you made yourself. Clips from films, anime or songs you don't own can't be sold.</p></div></div><div class="field"><label for="lt">Title</label><input class="inp" id="lt" placeholder="Neon shake pack"></div><div class="field"><label for="lp">Price</label><input class="inp" id="lp" placeholder="€4"></div><p class="k">Each sale has a platform fee, which includes payment processing.</p><div class="row"><button class="btn" data-close>Cancel</button><button class="btn pri" id="pub">Publish listing</button></div>`, true);
   $('#pub').onclick = () => { if (!$('#lt').value.trim()) { toast('Add a title first.'); $('#lt').focus(); return; } closeDlg(); toast('Published. In the beta nothing goes live yet.'); };
 };
@@ -325,20 +338,59 @@ function openLesson(key) {
 /* ---------- keys (beta) ---------- */
 $$('[data-key]').forEach(b => b.onclick = () => { const i = $('#' + b.dataset.key); if (!i.value.trim()) { toast('Paste a key first.'); i.focus(); return; } b.innerHTML = '<svg class="i"><use href="#check"/></svg>Saved for desktop'; b.classList.add('pri'); i.value = ''; i.placeholder = 'Key noted for the desktop app'; toast('In this web beta the key is not stored or used.'); });
 
+
+/* ---------- prices in the buyer's own currency ----------
+   Stripe charges euros in Europe, dollars in the US, and converts to the local currency everywhere else.
+   Here the app shows the same: exact prices in EUR and USD, an "about" price in other currencies. */
+const PRICES = {pro:{eur:8.99, usd:9.99}, ultra:{eur:18.99, usd:21.99}, ultraLaunch:{eur:11.39, usd:13.19}, autocut2:{eur:2.99, usd:3.29}};
+// units of each currency per US dollar, November 2026 reference rates (used only for "about" prices)
+const PER_USD = {EUR:.905, GBP:.756, CHF:.838, SEK:10.3, NOK:10.8, DKK:6.77, PLN:3.85, CZK:22.1, HUF:331, RON:4.6, BGN:1.77, ISK:122, TRY:50.4, UAH:41.5,
+  CAD:1.43, MXN:18.6, BRL:5.65, ARS:1430, CLP:950, COP:3950, PEN:3.55, AUD:1.47, NZD:1.75, JPY:160, KRW:1450, CNY:6.67, HKD:7.85, TWD:31.5, SGD:1.3,
+  MYR:4.09, THB:33.9, IDR:18190, PHP:58, VND:26200, INR:94.2, PKR:281, BDT:122, AED:3.67, SAR:3.75, QAR:3.64, ILS:3.21, EGP:49.5, ZAR:17.3, NGN:1520, KES:129, MAD:9.3};
+const REGION_CUR = {US:'USD', GB:'GBP', CH:'CHF', SE:'SEK', NO:'NOK', DK:'DKK', PL:'PLN', CZ:'CZK', HU:'HUF', RO:'RON', BG:'BGN', IS:'ISK', TR:'TRY', UA:'UAH',
+  CA:'CAD', MX:'MXN', BR:'BRL', AR:'ARS', CL:'CLP', CO:'COP', PE:'PEN', AU:'AUD', NZ:'NZD', JP:'JPY', KR:'KRW', CN:'CNY', HK:'HKD', TW:'TWD', SG:'SGD',
+  MY:'MYR', TH:'THB', ID:'IDR', PH:'PHP', VN:'VND', IN:'INR', PK:'PKR', BD:'BDT', AE:'AED', SA:'SAR', QA:'QAR', IL:'ILS', EG:'EGP', ZA:'ZAR', NG:'NGN', KE:'KES', MA:'MAD'};
+const EURO = 'AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK AD MC SM VA ME XK'.split(' ');
+const TZ_REGION = {'Asia/Jakarta':'ID','Asia/Makassar':'ID','Asia/Jayapura':'ID','Asia/Kolkata':'IN','Asia/Calcutta':'IN','Asia/Tokyo':'JP','Asia/Seoul':'KR','Asia/Manila':'PH','Asia/Bangkok':'TH','Asia/Ho_Chi_Minh':'VN','Asia/Kuala_Lumpur':'MY','Asia/Singapore':'SG','Asia/Karachi':'PK','Asia/Dhaka':'BD','Asia/Dubai':'AE','Asia/Riyadh':'SA','Europe/London':'GB','Europe/Istanbul':'TR','America/Sao_Paulo':'BR','America/Mexico_City':'MX','America/Argentina/Buenos_Aires':'AR','America/Bogota':'CO','America/Lima':'PE','America/Santiago':'CL','America/Toronto':'CA','America/Vancouver':'CA','Australia/Sydney':'AU','Australia/Melbourne':'AU','Africa/Lagos':'NG','Africa/Johannesburg':'ZA','Africa/Cairo':'EG','Africa/Nairobi':'KE'};
+function myRegion() {
+  for (const l of (navigator.languages || [navigator.language || ''])) { const m = /-([A-Za-z]{2})\b/.exec(l); if (m) return m[1].toUpperCase(); }
+  let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  if (TZ_REGION[tz]) return TZ_REGION[tz]; if (tz.startsWith('Europe/')) return 'IT'; if (tz.startsWith('America/')) return 'US'; return 'US';
+}
+const REGION = myRegion(), CUR = EURO.includes(REGION) ? 'EUR' : (REGION_CUR[REGION] || 'USD');
+const locale = () => (navigator.languages && navigator.languages[0]) || navigator.language || 'en-US';
+function nice(v, cur) { // a believable local price: 2 decimals for small amounts, whole numbers for big ones
+  const dec = new Intl.NumberFormat('en', {style:'currency', currency:cur}).resolvedOptions().maximumFractionDigits;
+  if (v >= 10000) return Math.round(v / 1000) * 1000; if (v >= 1000) return Math.round(v / 10) * 10; if (v >= 100 || !dec) return Math.round(v); return Math.ceil(v) - .01;
+}
+DT.money = {
+  cur:CUR, region:REGION,
+  exact:() => CUR === 'EUR' || CUR === 'USD',
+  // "€18.99", "$21.99" or "about Rp 400,000"
+  fmt(key, opts = {}) {
+    const p = PRICES[key]; if (!p) return '';
+    const cur = CUR === 'EUR' || CUR === 'USD' || PER_USD[CUR] ? CUR : 'USD', v = cur === 'EUR' ? p.eur : cur === 'USD' ? p.usd : nice(p.usd * PER_USD[cur], cur);
+    let t; try { t = new Intl.NumberFormat(locale(), {style:'currency', currency:cur, minimumFractionDigits:v >= 100 ? 0 : 2, maximumFractionDigits:v >= 100 ? 0 : 2}).format(v); } catch (e) { t = '$' + p.usd; }
+    if (opts.html) return (DT.money.exact() ? '' : '<small class="ab">about</small>') + `<span class="${t.length > 8 ? 'lng' : ''}">${t}</span>`;
+    return (DT.money.exact() || opts.bare ? '' : (opts.lower ? 'about ' : 'About ')) + t;
+  },
+  note:() => DT.money.exact() ? '' : 'Shown in your currency at today\'s rate. Checkout charges the exact local price.'
+};
 /* ---------- dialogs, plans ---------- */
 function openDlg(h, narrow) { $('#dlg').innerHTML = h; $('#dlg').classList.toggle('narrow', !!narrow); $('#modal').classList.add('on'); const f = $('#dlg input,#dlg select,#dlg button:not([disabled])'); if (f) f.focus(); }
 function closeDlg() { $('#modal').classList.remove('on'); if (DT.onDlgClose) { const f = DT.onDlgClose; DT.onDlgClose = null; f(); } }
 DT.openDlg = openDlg; DT.closeDlg = closeDlg;
+(DT.data.PLUGINS || []).forEach(p => { if (PRICES[p.id]) p.pr = DT.money.fmt(p.id, {bare:true}); });
 const PLANS = [
-  {id:'core', n:'Core', a:'€0', per:'free', f:['Full editor, Graph Editor, Auto edit','4K, 60 fps, Max quality export','No watermark','Free plugins and lessons','Buy on Bottega']},
-  {id:'pro', n:'Pro', a:'€6.99', per:'a month', f:['Every Pro effect and transition','Auto edit at full intensity, every style','Velocity graph and beat ramps','Every Accademia lesson']},
-  {id:'ultra', n:'Ultra', a:'€12.99', per:'a month', f:['Everything in Pro','8K and 120 fps export','HEVC, AV1 and Master quality','Sell on Bottega, monthly Boosts','Early access, HDR when it lands']}
+  {id:'core', n:'Core', a:'0', per:'free', f:['Full editor, Graph Editor, Auto edit','4K, 60 fps, Max quality export','No watermark','Free plugins and lessons','Buy in the Shop']},
+  {id:'pro', n:'Pro', a:DT.money.fmt('pro'), per:'a month', f:['Every Pro effect and transition','Auto edit at full intensity, every style','Velocity graph and beat ramps','Every Accademia lesson']},
+  {id:'ultra', n:'Ultra', a:DT.money.fmt('ultra'), per:'a month', f:['Everything in Pro','8K and 120 fps export','HEVC, AV1 and Master quality','Sell in the Shop, monthly Boosts','Early access, HDR when it lands']}
 ];
 DT.renderPlan = () => renderPlan();
 function renderPlan() {
   const n = cap(st.plan); $('#planpill').textContent = n; $('#planpill2').textContent = n + ' plan';
   DT.ai && DT.ai.render && DT.ai.render(); DT.ed && DT.ed.refreshLib && DT.ed.refreshLib();
-  $('#sell').innerHTML = st.plan === 'ultra' ? '<svg class="i"><use href="#plus"/></svg>Sell on Bottega' : '<svg class="i"><use href="#lock"/></svg>Sell with Ultra';
+  $('#sell').innerHTML = st.plan === 'ultra' ? '<svg class="i"><use href="#plus"/></svg>Sell in the Shop' : '<svg class="i"><use href="#lock"/></svg>Sell with Ultra';
   renderPlugins(); renderLevels(); DT.ed && DT.ed.refreshLib && DT.ed.refreshLib();
 }
 function openPlans() {
@@ -360,14 +412,14 @@ document.addEventListener('click', e => {
     $('#pdelok').onclick = async () => { try { await DT.idb.del('projects', id); } catch (err) {} closeDlg(); renderProjects(); toast('Project deleted.'); };
     return;
   }
-  if (b = t.closest('[data-open-video]')) { closeDlg(); const v = b.dataset.openVideo; DT.ed.open(v && v !== 'new' ? v : null, v === 'new'); return; }
+  if (b = t.closest('[data-open-video]')) { closeDlg(); const v = b.dataset.openVideo; DT.ed.open(v && v !== 'new' ? v : null, !v || v === 'new'); return; }
   if (t.closest('[data-open-music]')) { DT.mu.open(); return; }
   if (b = t.closest('[data-new]')) { const v = b.dataset.new; if (v === 'import') { DT.ed.newProject(st.prefs.asp); DT.ed.importNow(); } else DT.ed.newProject(v); return; }
   if (t.closest('[data-plans]')) { openPlans(); return; }
   if (b = t.closest('[data-ins]')) { st.installed.push(b.dataset.ins); save(); renderPlugins(); DT.ed.refreshLib && DT.ed.refreshLib(); toast(pname(b.dataset.ins) + ' installed.'); return; }
   if (b = t.closest('[data-rm]')) { st.installed = st.installed.filter(x => x !== b.dataset.rm); save(); renderPlugins(); DT.ed.refreshLib && DT.ed.refreshLib(); toast(pname(b.dataset.rm) + ' removed.'); return; }
   if (b = t.closest('[data-buy]')) { openBuy(b.dataset.buy); return; }
-  if (b = t.closest('[data-item]')) { toast('These are sample listings. Buying and selling on Bottega happen in the DeTrim desktop app.', 4500); return; }
+  if (b = t.closest('[data-item]')) { toast('These are sample listings. Buying and selling in the Shop happen in the DeTrim desktop app.', 4500); return; }
   if (b = t.closest('[data-lesson]')) { openLesson(b.dataset.lesson); return; }
   if (t.closest('[data-close]') || t === $('#modal')) closeDlg();
 });
@@ -376,6 +428,8 @@ $('#q').addEventListener('input', () => { if (view === 'plugins') renderPlugins(
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter' && view !== 'plugins' && view !== 'bottega') go('plugins'); });
 
 /* ---------- settings page ---------- */
+$('#prefMotion').checked = st.prefs.motion !== false; $('#prefMotion').onchange = e => { st.prefs.motion = e.target.checked; document.documentElement.classList.toggle('nomotion', !e.target.checked); save(); };
+$('#prefLang').value = st.prefs.lang || 'auto'; $('#prefLang').onchange = e => { st.prefs.lang = e.target.value; save(); location.reload(); };
 $('#prefQ').value = String(st.prefs.q); $('#prefAsp').value = st.prefs.asp; $('#prefSnap').checked = !!st.prefs.snap;
 $('#prefQ').onchange = e => { st.prefs.q = +e.target.value; save(); };
 $('#prefAsp').onchange = e => { st.prefs.asp = e.target.value; save(); };
@@ -395,7 +449,6 @@ $('#clearAll').onclick = () => {
 };
 
 /* ---------- desktop buddies ---------- */
-const SNIP = `<svg class="snip" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="gm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#c9cdd6"/><stop offset="1" stop-color="#868c99"/></linearGradient></defs><ellipse cx="62" cy="116" rx="30" ry="4" fill="#000" opacity=".28"/><g class="bob"><g class="bb"><path d="M56 63 112 40Q116 44 111 47L62 70Z" fill="url(#gm)"/><path d="M58 64 33 84" style="stroke:var(--s);stroke-width:7;stroke-linecap:round;fill:none"/><circle cx="26" cy="90" r="11" style="fill:none;stroke:var(--s);stroke-width:7"/></g><g class="ba"><path d="M54 66 100 12Q105 13 104 18L63 70Z" fill="url(#gm)"/><path d="M58 64 41 91" style="stroke:var(--p);stroke-width:7;stroke-linecap:round;fill:none"/><circle cx="36" cy="101" r="11" style="fill:none;stroke:var(--p);stroke-width:7"/></g><circle cx="58" cy="64" r="5" fill="#eceff4" stroke="#6d7380" stroke-width="1.5"/></g></svg>`;
 const layer = $('#buddies');
 function place(el, b) { el.style.left = b.x * innerWidth + 'px'; el.style.top = b.y * innerHeight + 'px'; el.style.width = b.w + 'px'; }
 function mk(b) {
@@ -403,8 +456,7 @@ function mk(b) {
   el.className = 'buddy' + (b.flip ? ' flip' : '') + (b.locked ? ' locked' : '');
   el.tabIndex = 0; el.setAttribute('aria-label', 'Desktop buddy. Arrow keys move it, Delete removes it.');
   place(el, b);
-  if (b.kind === 'snip') el.insertAdjacentHTML('beforeend', SNIP);
-  else { const im = new Image(); im.src = b.src; im.alt = ''; im.draggable = false; el.appendChild(im); }
+  { const im = new Image(); im.src = b.src; im.alt = ''; im.draggable = false; el.appendChild(im); }
   el.insertAdjacentHTML('beforeend', `<div class="bt"><button title="Flip" data-a="flip"><svg class="i"><use href="#flip"/></svg></button><button title="${b.locked ? 'Unlock' : 'Lock in place'}" data-a="lock"><svg class="i"><use href="#lock"/></svg></button><button title="Remove" data-a="del"><svg class="i"><use href="#x"/></svg></button></div><span class="rz" title="Resize"></span>`);
   el.querySelector('.bt').addEventListener('click', e => { const bt = e.target.closest('button'); if (!bt) return; const a = bt.dataset.a; if (a === 'flip') b.flip = !b.flip; if (a === 'lock') b.locked = !b.locked; if (a === 'del') st.buddies = st.buddies.filter(x => x !== b); save(); renderBuddies(); });
   let moved = false;
@@ -462,7 +514,6 @@ function readGif(f) {
 }
 $('#gif').onchange = e => { readGif(e.target.files[0]); e.target.value = ''; };
 $('#imp').onclick = () => $('#gif').click();
-$('#addsnip').onclick = () => { addBuddy({kind:'snip', w:120}); toast('Snip is on screen. Drag it anywhere.'); };
 $('#clr').onclick = () => { st.buddies = []; save(); renderBuddies(); toast('All buddies cleared.'); };
 const dz = $('#gifDrop');
 ['dragenter','dragover'].forEach(n => dz.addEventListener(n, e => { e.preventDefault(); dz.classList.add('over'); }));
@@ -471,9 +522,50 @@ dz.addEventListener('drop', e => readGif(e.dataTransfer.files[0]));
 addEventListener('resize', () => $$('.buddy').forEach((el, i) => { if (st.buddies[i]) place(el, st.buddies[i]); }));
 
 /* ---------- studio switching ---------- */
-DT.enterStudio = id => { $$('.bsay').forEach(x => x.remove()); document.body.classList.add('instudio'); $('#' + id).hidden = false; clock(); if (id === 'ed' && DT.browse) DT.browse.park(true); };
-DT.leaveStudio = id => { $$('.bsay').forEach(x => x.remove()); $('#' + id).hidden = true; if ($('#ed').hidden && $('#mu').hidden) document.body.classList.remove('instudio'); clock(); renderProjects(); };
+DT.enterStudio = id => { $$('.bsay').forEach(x => x.remove()); document.body.classList.add('instudio'); const w = $('#' + id); const was = w.hidden; w.hidden = false; if (was && st.prefs.motion !== false) { w.classList.remove('enter'); void w.offsetWidth; w.classList.add('enter'); setTimeout(() => w.classList.remove('enter'), 1400); } clock(); if (id === 'ed' && DT.browse) DT.browse.park(true); };
+DT.leaveStudio = id => { $$('.bsay').forEach(x => x.remove()); const wasOpen = !$('#' + id).hidden; $('#' + id).hidden = true; if ($('#ed').hidden && $('#mu').hidden) { document.body.classList.remove('instudio'); if (wasOpen && DT.bootAnim) DT.bootAnim(); } clock(); renderProjects(); };
 
 /* ---------- start ---------- */
 applyTheme(); renderPlan(); renderShop(); renderProjects(); renderBuddies(); clock();
 })();
+
+/* launch animation: the splash draws the D, then the launcher slides in */
+DT.bootAnim = function () { if (DT.st.prefs.motion === false) return; document.body.classList.remove('boot'); void document.body.offsetWidth; document.body.classList.add('boot'); setTimeout(() => document.body.classList.remove('boot'), 1300); };
+(() => {
+  const st = DT.st; const sp = document.getElementById('splash'); if (st.prefs.motion === false) document.documentElement.classList.add('nomotion');
+  if (!sp) return;
+  if (st.prefs.motion === false || matchMedia('(prefers-reduced-motion: reduce)').matches) { sp.remove(); return; }
+  const done = () => { if (!sp.isConnected) return; sp.remove(); };
+  sp.addEventListener('click', () => { sp.style.animation = 'splOut .2s forwards'; setTimeout(done, 220); });
+  setTimeout(() => { document.body.classList.add('boot'); setTimeout(() => document.body.classList.remove('boot'), 1300); }, 1150);
+  setTimeout(done, 1750);
+})();
+
+/* ---------- your own fonts: uploaded once, kept in this browser or app, usable in every text ---------- */
+(() => {
+  const names = [];
+  async function add(name, buf) { const ff = new FontFace(name, buf); await ff.load(); document.fonts.add(ff); if (!names.includes(name)) names.push(name); }
+  async function load() { let all = []; try { all = await DT.idb.all('fonts'); } catch (e) {} for (const r of all) { try { await add(r.name, await r.blob.arrayBuffer()); } catch (e) {} } }
+  function pick() {
+    return new Promise(res => {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.ttf,.otf,.woff,.woff2,font/*'; inp.multiple = true;
+      inp.onchange = async () => {
+        let last = null;
+        for (const f of inp.files) {
+          if (!/\.(ttf|otf|woff2?)$/i.test(f.name)) { DT.toast('That is not a font file. Use TTF, OTF, WOFF or WOFF2.'); continue; }
+          let name = f.name.replace(/\.(ttf|otf|woff2?)$/i, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 48) || 'My font';
+          if (DT.data.FONTS.includes(name)) name += ' (mine)';
+          try { await add(name, await f.arrayBuffer()); await DT.idb.put('fonts', {id:'f:' + name, name, blob:f}); last = name; DT.toast('Font added: ' + name); }
+          catch (e) { DT.toast('That font could not be read.'); }
+        }
+        res(last);
+      };
+      inp.click();
+    });
+  }
+  async function remove(name) { try { await DT.idb.del('fonts', 'f:' + name); } catch (e) {} const i = names.indexOf(name); if (i >= 0) names.splice(i, 1); }
+  DT.fonts = {list:() => names.slice(), pick, remove, ready:load()};
+})();
+
+/* the text font library loads in the background after start, so the launcher appears right away */
+(() => { const N = 3; const go = () => { if (document.getElementById('fontsText1')) return; let left = N; for (let i = 1; i <= N; i++) { const l = document.createElement('link'); l.id = 'fontsText' + i; l.rel = 'stylesheet'; l.href = 'fonts/text-' + i + '.css'; l.onload = l.onerror = () => { if (--left) return; DT.textFontsReady = true; if (DT.ed && DT.ed.refreshLib) DT.ed.refreshLib(); }; document.head.appendChild(l); } }; setTimeout(() => (window.requestIdleCallback || setTimeout)(go), 900); DT.loadTextFonts = go; })();
