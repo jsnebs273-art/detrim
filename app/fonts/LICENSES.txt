@@ -1,0 +1,112 @@
+Fonts bundled with DeTrim, from Google Fonts via Fontsource. Each is free to use under its own licence (SIL Open Font License 1.1 or Apache 2.0).
+
+Abril Fatface: OFL-1.1
+Alfa Slab One: OFL-1.1
+Allura: OFL-1.1
+Amatic SC: OFL-1.1
+Anton: OFL-1.1
+Archivo Black: OFL-1.1
+Arvo: OFL-1.1
+Audiowide: OFL-1.1
+Baloo 2: OFL-1.1
+Bangers: OFL-1.1
+Barlow Condensed: OFL-1.1
+Bebas Neue: OFL-1.1
+Bitter: OFL-1.1
+Black Ops One: OFL-1.1
+Bodoni Moda: OFL-1.1
+Bowlby One SC: OFL-1.1
+Bungee: OFL-1.1
+Bungee Shade: OFL-1.1
+Butcherman: OFL-1.1
+Caveat: OFL-1.1
+Chakra Petch: OFL-1.1
+Chewy: Apache-2.0
+Cinzel: OFL-1.1
+Cinzel Decorative: OFL-1.1
+Cormorant Garamond: OFL-1.1
+Creepster: OFL-1.1
+Dancing Script: OFL-1.1
+Dela Gothic One: OFL-1.1
+DM Sans: OFL-1.1
+DM Serif Display: OFL-1.1
+Eater: OFL-1.1
+EB Garamond: OFL-1.1
+Exo 2: OFL-1.1
+Fira Code: OFL-1.1
+Fjalla One: OFL-1.1
+Fredoka: OFL-1.1
+Gloria Hallelujah: OFL-1.1
+Great Vibes: OFL-1.1
+IBM Plex Mono: OFL-1.1
+Indie Flower: OFL-1.1
+Inter: OFL-1.1
+JetBrains Mono: OFL-1.1
+Kanit: OFL-1.1
+Kaushan Script: OFL-1.1
+Lato: OFL-1.1
+League Spartan: OFL-1.1
+Lexend: OFL-1.1
+Libre Baskerville: OFL-1.1
+Lobster: OFL-1.1
+Lora: OFL-1.1
+Luckiest Guy: Apache-2.0
+Major Mono Display: OFL-1.1
+Manrope: OFL-1.1
+Merriweather: OFL-1.1
+Metal Mania: OFL-1.1
+Michroma: OFL-1.1
+Monoton: OFL-1.1
+Montserrat: OFL-1.1
+New Rocker: OFL-1.1
+Nosifer: OFL-1.1
+Nunito: OFL-1.1
+Open Sans: OFL-1.1
+Orbitron: OFL-1.1
+Oswald: OFL-1.1
+Outfit: OFL-1.1
+Pacifico: OFL-1.1
+Parisienne: OFL-1.1
+Passion One: OFL-1.1
+Paytone One: OFL-1.1
+Permanent Marker: Apache-2.0
+Pirata One: OFL-1.1
+Playfair Display: OFL-1.1
+Playfair Display SC: OFL-1.1
+Plus Jakarta Sans: OFL-1.1
+Poppins: OFL-1.1
+Prata: OFL-1.1
+Press Start 2P: OFL-1.1
+Rajdhani: OFL-1.1
+Raleway: OFL-1.1
+Righteous: OFL-1.1
+Roboto: OFL-1.1
+Rock Salt: Apache-2.0
+Rubik Beastly: OFL-1.1
+Rubik Glitch: OFL-1.1
+Rubik Mono One: OFL-1.1
+Rubik Wet Paint: OFL-1.1
+Russo One: OFL-1.1
+Rye: OFL-1.1
+Sacramento: OFL-1.1
+Saira Condensed: OFL-1.1
+Sancreek: OFL-1.1
+Satisfy: Apache-2.0
+Shadows Into Light: OFL-1.1
+Sora: OFL-1.1
+Space Grotesk: OFL-1.1
+Space Mono: OFL-1.1
+Special Elite: Apache-2.0
+Staatliches: OFL-1.1
+Syncopate: Apache-2.0
+Syne: OFL-1.1
+Teko: OFL-1.1
+Titan One: OFL-1.1
+Ultra: Apache-2.0
+Unbounded: OFL-1.1
+Uncial Antiqua: OFL-1.1
+Urbanist: OFL-1.1
+VT323: OFL-1.1
+Work Sans: OFL-1.1
+Yellowtail: Apache-2.0
+Zilla Slab: OFL-1.1
