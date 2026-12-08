@@ -318,6 +318,7 @@ D.FX = [
   F('sticker','Sticker border','Stylize','A thick white border and shadow, so a cut-out person looks like a sticker.',[N('amount','Amount',0,1,.01,1),N('size','Border',1,40,.5,10),N('shadow','Shadow',0,40,.5,10),C('color','Border color','#ffffff')],{main:'amount'}),
   F('plasma','Plasma','Generate','Flowing psychedelic color that can fill the frame or blend over it.',[N('amount','Amount',0,1,.01,.6),N('scale','Scale',.5,12,.1,4),N('speed','Speed',0,4,.01,.6),N('hue','Hue',0,360,1,0),Object.assign({}, BLEND, {d:4})],{main:'amount'}),
 ];
+['outline','shadow','longshadow','aura','sticker','glowedge'].forEach(id => { const f = D.FX.find(x => x.id === id); if (f) f.alpha = 1; });
 D.FX.forEach(f => { if (f.main) f.p.push(S('drive','Animate',D.DRIVES,f.drive || 0), N('rate','Animate speed',.1,20,.1,f.drive ? 10 : 2)); });
 /* 1.1: a richer Pro set. Core keeps the everyday basics (shake, zoom, blur, glow, color fixes, wipes, film grain, keying). */
 const PRO_EXTRA = ['gold','goldust','champagne','shinesweep','bevel',
@@ -508,7 +509,9 @@ D.TRANS = [
 (() => {
   const V = D.FXV = [], seen = new Set(), push = v => { if (!seen.has(v.n)) { seen.add(v.n); V.push(v); } }, cols = [['pink','#ff4fd8'],['cyan','#26e0ff'],['gold','#ffc94a'],['red','#ff3045'],['green','#34ff8a'],['violet','#8f5bff'],['orange','#ff8a2a'],['ice','#bfe8ff']];
   const lo = s => s.charAt(0).toLowerCase() + s.slice(1);
+  const SKIP = ['lgg', 'colormatch', 'changecolor', 'chroma', 'levels', 'chmix', 'brightcon', 'transform', 'lumakey', 'colorkey'];
   D.FX.forEach((f, i) => {
+    if (SKIP.includes(f.id)) return;
     const P = f.p || [], m = f.main && P.find(q => q.k === f.main), col = P.find(q => q.t === 'color'), drv = P.find(q => q.k === 'drive');
     const amt = (x) => m ? {[f.main]:Math.min(m.max, +(m.d * x).toFixed(3))} : {};
     if (drv) push({base:f.id, n:f.n + ' on beats', cat:f.cat, d:'Hits on every beat of your song. ' + f.d, p:Object.assign({drive:1}, amt(1.5)), pro:f.pro});
@@ -795,8 +798,9 @@ D.TIPS = [
   'Press F5, F6, F7 and F9 in the Music studio for Playlist, Channel rack, Piano roll and Mixer.',
   'Turn on safe zones before placing text for TikTok, so buttons never cover it.'
 ];
-D.VERSION = '1.1.0';
+D.VERSION = '1.1.1';
 D.NEWS = [
+  ['Effects that hit on the beat work right away', 'Beat and music effects now pulse at 120 BPM until you detect the beats of your song, so every style moves the moment you add it.'],
   ['Real 3D, free for everyone', 'Add 3D text, shapes and your own models (GLB, FBX, OBJ and more, even .zip files from model sites) with lights, reflections and shadows on your video. Animated models play with the timeline.'],
   ['Person cutout and 13 masks', 'Cut a person out of a video or photo on your computer, with nothing uploaded. Plus star, heart, hexagon and more mask shapes, all with feather.'],
   ['740 effects, 380 transitions, 100 filters', 'New looks like stained glass, risograph, raindrops on the lens and sticker borders, ready-made effect styles that hit on the beat, Ultra transitions and filters for every mood.'],

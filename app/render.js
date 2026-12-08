@@ -88,14 +88,16 @@ function rng(seed) { let s = seed * 9301 + 49297; return () => { s = (s * 9301 +
 const seedOf = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 9973; return h / 9973; };
 function drive(P, f, local, T, len) {
   const d = +f.p.drive || 0, r = +(f.p.rate ?? 2);
+  // with no beat markers or no song yet, beat and music effects follow a steady 120 BPM pulse so they still move
+  const beats = P && P.markers && P.markers.some(m => m.k === 'beat'), tempo = () => { const bps = (P && P.bpm || 120) / 60; return Math.exp(-((T * bps) % 1) / bps * r); };
   switch (d) {
-    case 1: return beatEnv(P, T, r);
+    case 1: return beats ? beatEnv(P, T, r) : tempo();
     case 2: return .5 + .5 * Math.sin(T * r * .25 * Math.PI * 2);
     case 3: return h1(Math.floor(T * r * 2) + 3.1) > .45 ? 1 : .15;
     case 4: return clamp(local / len, 0, 1);
     case 5: return 1 - clamp(local / len, 0, 1);
     case 6: return Math.exp(-local * r);
-    case 7: case 8: case 9: case 10: return DT.music ? Math.min(1, DT.music(T, d - 7) * (r > 0 ? r / 2 : 1)) : 0;
+    case 7: case 8: case 9: case 10: { const hasSound = P && P.tracks && P.tracks.some(t => !t.mute && t.clips.some(c => c.type === 'audio' || c.type === 'video')); return DT.music && hasSound ? Math.min(1, DT.music(T, d - 7) * (r > 0 ? r / 2 : 1)) : tempo(); }
     default: return 1;
   }
 }
@@ -481,7 +483,7 @@ DT.makeRenderer = function (env) {
         case 'tumble': m.ry += amt * lt; m.rx += Math.sin(lt * 1.3) * g('tilt') * 40; break;
         case 'float3d': m.rx += amt * nz(tt * g('speed'), 11); m.ry += amt * nz(tt * g('speed'), 12); m.ds *= 1 + amt * .002; break;
         case 'zoompulse': m.ds *= 1 + amt; break;
-        case 'zoombounce': { const b = lastBeat(p, T); const x = b == null ? lt : T - b; m.ds *= 1 + g('amount') * Math.exp(-x * g('spring') * .35) * Math.cos(x * g('spring')); break; }
+        case 'zoombounce': { const b = p.markers.some(m => m.k === 'beat') ? lastBeat(p, T) : null, bps = (p.bpm || 120) / 60; const x = b == null ? ((T * bps) % 1) / bps : T - b; m.ds *= 1 + g('amount') * Math.exp(-x * g('spring') * .35) * Math.cos(x * g('spring')); break; }
         case 'push': { const u = clamp(lt / len, 0, 1), e = u * u * (3 - 2 * u); m.ds *= 1 + g('amount') * (+g('dir') ? 1 - e : e); break; }
         case 'pan': { const u = clamp(lt / len, 0, 1) - .5, a = g('amount'), dir = +g('dir'); m.ds *= 1 + a * 1.05; if (dir < 2) m.dx += (dir ? 1 : -1) * u * a * p.w; else m.dy += (dir === 3 ? 1 : -1) * u * a * p.h; break; }
         case 'swing': m.dr += amt * Math.sin(tt * g('speed') * Math.PI * 2); break;

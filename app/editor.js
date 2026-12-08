@@ -463,7 +463,8 @@ function addFx(id, params, quiet, target) {
   const p = Object.assign(U.fxDefaults(id), params || {});
   const ex = c.fx.find(f => f.id === id); if (ex) { ex.p = p; ex.off = false; } else c.fx.push({id, p, kf:{}});
   used('fx:' + id);
-  if (!quiet) { sel = c.id; itab = 'fx'; commit(); toast(def.n + ' added to the clip.' + (+p.drive === 1 && !P.markers.length ? ' It is set to hit on beats: detect beats first.' : '') + (def.pro && !isPro() ? ' Pro effect: free to try, Pro to export.' : '')); }
+  if (!quiet && def.alpha && (c.type === 'video' || c.type === 'image') && !(c.mask && c.mask.type === 13)) { sel = c.id; itab = 'fx'; commit(); toast(def.n + ' shows around see-through parts: titles, stickers, shapes, PNGs and cut-out people. To use it on this clip, open Transform, Mask, and pick Person first.', 9000); }
+  else if (!quiet) { sel = c.id; itab = 'fx'; commit(); toast(def.n + ' added to the clip.' + (+p.drive === 1 && !P.markers.length ? ' It hits on a 120 BPM pulse until you detect the beats of your song.' : '') + (def.pro && !isPro() ? ' Pro effect: free to try, Pro to export.' : '')); }
   return true;
 }
 function applyPreset(i, target) {
