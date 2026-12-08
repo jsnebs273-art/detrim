@@ -73,6 +73,8 @@ app.setAppUserModelId('com.novyn.detrim');
 // one window only: opening DeTrim again focuses the running app
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', (e, argv) => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } sendLink((argv || []).find(isLink)); });
+// room for very large projects and 3D models (they load on this computer, so the limit is its memory)
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=8192');
 app.whenReady().then(() => {
   setupBrowse(); createWindow();
   if (!process.env.DETRIM_SMOKE_OUT) setupUpdates();
